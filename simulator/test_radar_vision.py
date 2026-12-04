@@ -32,6 +32,8 @@ from verify_sensor_observations import (
     verify_observations,
     load_jsonl,
     match_rectangular,
+    compute_proximity,
+    load_own_ship_mmsi,
 )
 
 
@@ -90,8 +92,8 @@ class DropRateTest(unittest.TestCase):
     def test_drop_rate_zero_sends_all(self):
         res = simulate_offline(_cfg(radar_drop_rate=0.0, vision_drop_rate=0.0))
         radar = [m for m in res["messages"] if m["topic"] == "usv/RadarObservation"]
-        # 3 艘船 * 60 tick
-        self.assertEqual(len(radar), 3 * 60)
+        # 本船 123456789 排除雷达/视觉后，2 艘目标船 * 60 tick
+        self.assertEqual(len(radar), 2 * 60)
 
     def test_drop_rate_one_sends_none(self):
         res = simulate_offline(_cfg(radar_drop_rate=1.0, vision_drop_rate=1.0))
@@ -598,6 +600,330 @@ class AcceptanceRegressionTest(unittest.TestCase):
         r = simulate_offline(cfg)
         self.assertTrue(any(m['topic'] == 'local/Ais' for m in r['messages']))
         verify_observations(r['truth'], r['messages'], 100, ais_topic='local/Ais')
+
+
+# ---------------------------------------------------------------------------
+# 第三轮回归（2026-12-07）：本船 ID 排除雷达/视觉、close-approach 场景、proximity 报告
+# ---------------------------------------------------------------------------
+
+
+
+class OwnShipExclusionTest(unittest.TestCase):
+    def test_own_ship_excluded_from_radar_vision_default_60_ticks(self):
+        res = simulate_offline(_cfg(ticks=60, radar_drop_rate=0.0, vision_drop_rate=0.0))
+        radar = [m for m in res["messages"] if m["topic"] == "usv/RadarObservation"]
+        vision = [m for m in res["messages"] if m["topic"] == "usv/VisionObservation"]
+        # 默认 60 tick、2 目标船（本船 123456789 排除）→ 两路各 120
+        self.assertEqual(len(radar), 2 * 60)
+        self.assertEqual(len(vision), 2 * 60)
+
+    def test_own_ship_kept_in_ais_and_truth(self):
+        res = simulate_offline(_cfg(ticks=5))
+        ais = [m for m in res["messages"] if m["topic"] == "usv/AisMessage"
+               and m["payload"]["MMSI"] == "123456789"]
+        self.assertGreater(len(ais), 0)
+        own_truth = [t for t in res["truth"] if t["targetId"] == "123456789"]
+        self.assertGreater(len(own_truth), 0)
+
+    def test_own_ship_mmsi_configurable(self):
+        res = simulate_offline(_cfg(ticks=5, own_ship_mmsi="999999999",
+                                    radar_drop_rate=0.0, vision_drop_rate=0.0))
+        radar = [m for m in res["messages"] if m["topic"] == "usv/RadarObservation"]
+        # 本船 999999999 排除后，两目标船 900001222/900002222 仍被观测 → 2 * 5
+        self.assertEqual(len(radar), 2 * 5)
+
+    def test_default_own_ship_from_properties(self):
+        cfg = SimulationConfig(sensors=("radar",), ticks=1)
+        self.assertEqual(cfg.own_ship_mmsi, "123456789")
+
+    def test_ais_off_target_still_has_two_sources(self):
+        # 关闭 AIS 的 900002222 仍有雷达/视觉观测
+        res = simulate_offline(_cfg(ticks=10, radar_drop_rate=0.0, vision_drop_rate=0.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0))
+        truth_by_ts = {}
+        for t in res["truth"]:
+            truth_by_ts.setdefault(t["timestampUtc"], []).append(t)
+        radar = [m for m in res["messages"] if m["topic"] == "usv/RadarObservation"]
+        vision = [m for m in res["messages"] if m["topic"] == "usv/VisionObservation"]
+        # 900002222 每个 tick 都应被两路观测到（无噪声可直接匹配真值）
+        off_truth = [t for t in res["truth"] if t["targetId"] == "900002222"]
+        off_ts = {t["timestampUtc"] for t in off_truth}
+        radar_matched = 0
+        vision_matched = 0
+        for m in radar:
+            p = m["payload"]
+            for t in truth_by_ts.get(p["timestampUtc"], []):
+                if t["targetId"] == "900002222" and abs(t["longitude"] - p["longitude"]) < 1e-9 \
+                        and abs(t["latitude"] - p["latitude"]) < 1e-9:
+                    radar_matched += 1
+        for m in vision:
+            p = m["payload"]
+            for t in truth_by_ts.get(p["timestampUtc"], []):
+                if t["targetId"] == "900002222" and abs(t["longitude"] - p["longitude"]) < 1e-9 \
+                        and abs(t["latitude"] - p["latitude"]) < 1e-9:
+                    vision_matched += 1
+        self.assertEqual(radar_matched, len(off_ts))
+        self.assertEqual(vision_matched, len(off_ts))
+
+
+class CloseApproachScenarioTest(unittest.TestCase):
+    def _min_separation(self, res, own="123456789"):
+        truth = res["truth"]
+        by_time = {}
+        for t in truth:
+            if t["targetId"] != own:
+                by_time.setdefault(t["timestampUtc"], []).append(t)
+        min_sep = float("inf")
+        for rows in by_time.values():
+            if len(rows) >= 2:
+                d = haversine_m((rows[0]["longitude"], rows[0]["latitude"]),
+                                (rows[1]["longitude"], rows[1]["latitude"]))
+                min_sep = min(min_sep, d)
+        return min_sep
+
+    def test_close_approach_min_separation_near_target(self):
+        res = simulate_offline(_cfg(ticks=60, scenario="close-approach",
+                                    target_separation_m=50.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0,
+                                    radar_drop_rate=0.0, vision_drop_rate=0.0))
+        min_sep = self._min_separation(res)
+        self.assertLessEqual(min_sep, 55.0)
+
+    def test_close_approach_reproducible(self):
+        a = simulate_offline(_cfg(ticks=60, scenario="close-approach", target_separation_m=50.0))
+        b = simulate_offline(_cfg(ticks=60, scenario="close-approach", target_separation_m=50.0))
+        self.assertEqual(a["truth"], b["truth"])
+        self.assertEqual(a["messages"], b["messages"])
+
+    def test_close_approach_keeps_six_fields(self):
+        res = simulate_offline(_cfg(ticks=5, scenario="close-approach"))
+        for m in res["messages"]:
+            if m["topic"] in ("usv/RadarObservation", "usv/VisionObservation"):
+                self.assertEqual(len(m["payload"]), 6)
+
+    def test_close_approach_own_ship_uses_default_route(self):
+        res_ca = simulate_offline(_cfg(ticks=5, scenario="close-approach"))
+        res_def = simulate_offline(_cfg(ticks=5, scenario="default"))
+        own_a = [t for t in res_ca["truth"] if t["targetId"] == "123456789"]
+        own_b = [t for t in res_def["truth"] if t["targetId"] == "123456789"]
+        self.assertEqual(own_a, own_b)
+
+    def test_close_approach_separation_scales(self):
+        a = simulate_offline(_cfg(ticks=60, scenario="close-approach", target_separation_m=50.0,
+                                  radar_noise_m=0.0, vision_noise_m=0.0))
+        b = simulate_offline(_cfg(ticks=60, scenario="close-approach", target_separation_m=200.0,
+                                  radar_noise_m=0.0, vision_noise_m=0.0))
+        self.assertLess(self._min_separation(a), self._min_separation(b))
+
+    def test_close_approach_invalid_separation_rejected(self):
+        for v in [float("nan"), float("inf"), -1.0, 0.0]:
+            with self.assertRaises(ValueError):
+                _cfg(scenario="close-approach", target_separation_m=v)
+
+    def test_unknown_scenario_rejected(self):
+        with self.assertRaises(ValueError):
+            _cfg(scenario="unknown")
+
+
+class ProximityReportTest(unittest.TestCase):
+    def test_proximity_report_fields_and_intervals(self):
+        res = simulate_offline(_cfg(ticks=60, scenario="close-approach", target_separation_m=50.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0))
+        report = verify_observations(res["truth"], res["messages"], 100,
+                                     own_ship_mmsi="123456789",
+                                     proximity_threshold_m=200.0)
+        self.assertIn("proximity", report)
+        prox = report["proximity"]
+        self.assertIn("minSeparationM", prox)
+        self.assertIn("targetPair", prox)
+        self.assertIn("minSeparationUtc", prox)
+        self.assertIn("intervals", prox)
+        self.assertLessEqual(prox["minSeparationM"], 55.0)
+        self.assertEqual(len(prox["targetPair"]), 2)
+        self.assertGreater(len(prox["intervals"]), 0)
+        for iv in prox["intervals"]:
+            self.assertIn("startUtc", iv)
+            self.assertIn("endUtc", iv)
+
+    def test_proximity_excludes_own_ship(self):
+        res = simulate_offline(_cfg(ticks=10, scenario="close-approach", target_separation_m=50.0))
+        report = verify_observations(res["truth"], res["messages"], 100,
+                                     own_ship_mmsi="123456789",
+                                     proximity_threshold_m=200.0)
+        pair = report["proximity"]["targetPair"]
+        self.assertNotIn("123456789", pair)
+
+    def test_proximity_threshold_below_min_no_intervals(self):
+        res = simulate_offline(_cfg(ticks=60, scenario="close-approach", target_separation_m=50.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0))
+        report = verify_observations(res["truth"], res["messages"], 100,
+                                     own_ship_mmsi="123456789",
+                                     proximity_threshold_m=10.0)
+        self.assertEqual(len(report["proximity"]["intervals"]), 0)
+
+    def test_proximity_param_rejects_non_finite_or_non_positive(self):
+        for v in [float("nan"), float("inf"), -1.0, 0.0]:
+            with self.assertRaises(ValueError):
+                verify_observations([], [], 50, proximity_threshold_m=v)
+
+    def test_proximity_report_reproducible(self):
+        res = simulate_offline(_cfg(ticks=60, scenario="close-approach", target_separation_m=50.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0))
+        a = verify_observations(res["truth"], res["messages"], 100,
+                                own_ship_mmsi="123456789", proximity_threshold_m=200.0)
+        b = verify_observations(res["truth"], res["messages"], 100,
+                                own_ship_mmsi="123456789", proximity_threshold_m=200.0)
+        self.assertEqual(a["proximity"], b["proximity"])
+
+
+class VerifierOwnShipExpectedTest(unittest.TestCase):
+    def test_expected_excludes_own_ship(self):
+        res = simulate_offline(_cfg(ticks=10, radar_drop_rate=0.0, vision_drop_rate=0.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0))
+        report = verify_observations(res["truth"], res["messages"], 100,
+                                     own_ship_mmsi="123456789")
+        # 非本船真值 = 2 目标 * 10 tick = 20
+        for src in ("RADAR", "VISION"):
+            self.assertEqual(report[src]["expected"], 2 * 10)
+            self.assertEqual(report[src]["matched"], 2 * 10)
+            self.assertEqual(report[src]["missing"], 0)
+
+    def test_without_own_ship_expected_is_all_truth(self):
+        res = simulate_offline(_cfg(ticks=10, radar_drop_rate=0.0, vision_drop_rate=0.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0))
+        # 显式 None 表示不排除任何目标，expected = 全部真值 = 3 * 10
+        report = verify_observations(res["truth"], res["messages"], 100, own_ship_mmsi=None)
+        for src in ("RADAR", "VISION"):
+            self.assertEqual(report[src]["expected"], 3 * 10)
+
+
+# ---------------------------------------------------------------------------
+# 第四轮回归（2026-12-07 审查修复）：默认本船标识、自定义本船 Vessel、proximity 缺口
+# ---------------------------------------------------------------------------
+
+class DefaultOwnShipExpectedTest(unittest.TestCase):
+    def test_default_verify_expected_120(self):
+        # 默认调用 verify_observations（不传 own_ship_mmsi）应与模拟器一致排除本船
+        res = simulate_offline(_cfg(ticks=60, radar_drop_rate=0.0, vision_drop_rate=0.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0))
+        report = verify_observations(res["truth"], res["messages"], 100)
+        for src in ("RADAR", "VISION"):
+            self.assertEqual(report[src]["expected"], 120)
+
+    def test_default_own_ship_from_properties(self):
+        self.assertEqual(load_own_ship_mmsi(), "123456789")
+
+    def test_own_ship_ais_off_not_acceptance_target(self):
+        # 本船 123456789 关闭 AIS 时不应被当 aisOff 验收目标
+        res = simulate_offline(_cfg(ticks=10, ais_off=("123456789", "900002222"),
+                                    radar_drop_rate=0.0, vision_drop_rate=0.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0))
+        report = verify_observations(res["truth"], res["messages"], 100)
+        self.assertNotIn("123456789", report["aisOffTargetIds"])
+        self.assertIn("900002222", report["aisOffTargetIds"])
+
+    def test_explicit_none_keeps_all_truth(self):
+        res = simulate_offline(_cfg(ticks=10, radar_drop_rate=0.0, vision_drop_rate=0.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0))
+        report = verify_observations(res["truth"], res["messages"], 100, own_ship_mmsi=None)
+        for src in ("RADAR", "VISION"):
+            self.assertEqual(report[src]["expected"], 3 * 10)
+
+
+class CustomOwnShipVesselTest(unittest.TestCase):
+    def test_custom_own_ship_applied_to_vessel(self):
+        cfg = _cfg(ticks=5, own_ship_mmsi="999999999",
+                   radar_drop_rate=0.0, vision_drop_rate=0.0,
+                   radar_noise_m=0.0, vision_noise_m=0.0)
+        res = simulate_offline(cfg)
+        own_truth = [t for t in res["truth"] if t["targetId"] == "999999999"]
+        self.assertGreater(len(own_truth), 0)
+        # 旧本船 ID 123456789 不再出现
+        self.assertEqual([t for t in res["truth"] if t["targetId"] == "123456789"], [])
+        report = verify_observations(res["truth"], res["messages"], 100, own_ship_mmsi="999999999")
+        for src in ("RADAR", "VISION"):
+            self.assertEqual(report[src]["expected"], 2 * 5)
+
+    def test_own_ship_conflict_with_target_rejected(self):
+        with self.assertRaises(ValueError):
+            _cfg(own_ship_mmsi="900001222")
+        with self.assertRaises(ValueError):
+            _cfg(own_ship_mmsi="900002222")
+
+    def test_close_approach_custom_own_ship(self):
+        cfg = _cfg(ticks=10, scenario="close-approach", own_ship_mmsi="999999999",
+                   target_separation_m=50.0)
+        res = simulate_offline(cfg)
+        own_truth = [t for t in res["truth"] if t["targetId"] == "999999999"]
+        self.assertGreater(len(own_truth), 0)
+        report = verify_observations(res["truth"], res["messages"], 100, own_ship_mmsi="999999999")
+        for src in ("RADAR", "VISION"):
+            self.assertEqual(report[src]["expected"], 2 * 10)
+
+
+class ProximityGapTest(unittest.TestCase):
+    def _truth_at(self, ts, targets):
+        return [{"timestampUtc": ts, "targetId": tid,
+                 "longitude": lon, "latitude": lat, "aisEnabled": True}
+                for tid, lon, lat in targets]
+
+    def test_gap_breaks_interval_with_sample_interval(self):
+        truth = (
+            self._truth_at("2026-11-26T04:00:00.000000Z", [("A", 0.0, 0.0), ("B", 0.0, 0.0)])
+            + self._truth_at("2026-11-26T04:00:10.000000Z", [("A", 0.0, 0.0), ("B", 0.0, 0.0)])
+        )
+        report = verify_observations(truth, [], 100, own_ship_mmsi=None,
+                                     proximity_threshold_m=50.0,
+                                     proximity_sample_interval_s=1.0)
+        # 间隔 10s 远大于 1s 采样间隔 → 断开成两个区间
+        self.assertEqual(len(report["proximity"]["intervals"]), 2)
+        self.assertEqual(report["proximity"]["intervals"][0]["sampleCount"], 1)
+        self.assertEqual(report["proximity"]["intervals"][1]["sampleCount"], 1)
+
+    def test_no_sample_interval_merges_with_sample_count(self):
+        truth = (
+            self._truth_at("2026-11-26T04:00:00.000000Z", [("A", 0.0, 0.0), ("B", 0.0, 0.0)])
+            + self._truth_at("2026-11-26T04:00:10.000000Z", [("A", 0.0, 0.0), ("B", 0.0, 0.0)])
+        )
+        report = verify_observations(truth, [], 100, own_ship_mmsi=None,
+                                     proximity_threshold_m=50.0)
+        # 无 sample_interval → 按相邻样本连续，合成一个区间，但 sampleCount 暴露只有 2 个样本
+        self.assertEqual(len(report["proximity"]["intervals"]), 1)
+        self.assertEqual(report["proximity"]["intervals"][0]["sampleCount"], 2)
+
+    def test_close_approach_interval_sample_count(self):
+        # sep=50, threshold=200 → tick 41..59 共 19 个样本严格小于门限
+        res = simulate_offline(_cfg(ticks=60, scenario="close-approach", target_separation_m=50.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0))
+        report = verify_observations(res["truth"], res["messages"], 100,
+                                     own_ship_mmsi="123456789",
+                                     proximity_threshold_m=200.0,
+                                     proximity_sample_interval_s=1.0)
+        iv = report["proximity"]["intervals"]
+        self.assertEqual(len(iv), 1)
+        self.assertEqual(iv[0]["sampleCount"], 19)
+        self.assertEqual(iv[0]["startUtc"], "2026-11-26T04:00:41.000000Z")
+        self.assertEqual(iv[0]["endUtc"], "2026-11-26T04:00:59.000000Z")
+
+    def test_proximity_min_separation_not_strictly_below_threshold(self):
+        # sep=50 → 最小间距 ≈ 50m，不应声称严格小于 50m
+        res = simulate_offline(_cfg(ticks=60, scenario="close-approach", target_separation_m=50.0,
+                                    radar_noise_m=0.0, vision_noise_m=0.0))
+        report = verify_observations(res["truth"], res["messages"], 100,
+                                     own_ship_mmsi="123456789",
+                                     proximity_threshold_m=200.0)
+        self.assertGreaterEqual(report["proximity"]["minSeparationM"], 50.0)
+
+    def test_invalid_own_ship_type_rejected(self):
+        for v in [float("nan"), True, False, 123, 0.0]:
+            with self.assertRaises(ValueError):
+                verify_observations([], [], 50, own_ship_mmsi=v)
+
+    def test_proximity_sample_interval_rejects_non_finite_or_non_positive(self):
+        for v in [float("nan"), float("inf"), -1.0, 0.0]:
+            with self.assertRaises(ValueError):
+                verify_observations([], [], 50, proximity_threshold_m=10.0,
+                                     proximity_sample_interval_s=v)
 
 
 if __name__ == "__main__":

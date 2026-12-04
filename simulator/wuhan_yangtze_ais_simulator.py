@@ -44,8 +44,11 @@ from mqtt_publisher_base import BaseMqttPublisher, MqttConfig
 START = (114.293625, 30.575418)
 END = (114.309620, 30.599673)
 OWN_MMSI = '123456789'
+TARGET_MMSIS = ('900001222', '900002222')
 DEFAULT_ROUTE = (Path(__file__).resolve().parent.parent / 'backend' / 'map-service' / 'src' / 'main'
                  / 'resources' / 'routes' / 'wuhan-demo-own.route.json')
+APPLICATION_PROPERTIES = (Path(__file__).resolve().parent.parent / 'backend' / 'map-service'
+                          / 'src' / 'main' / 'resources' / 'application.properties')
 
 # 传感器 topic 与来源类型（见 SIMULATOR_MESSAGE_FORMAT.md §8.1）
 RADAR_TOPIC = 'usv/RadarObservation'
@@ -112,13 +115,77 @@ def load_route_path(route_path=DEFAULT_ROUTE):
     return tuple((w['lon'], w['lat']) for w in route['waypoints'])
 
 
-def build_routes(route_path=DEFAULT_ROUTE):
+def load_own_ship_mmsi(properties_path=APPLICATION_PROPERTIES):
+    """从 backend application.properties 读取 ais.own-ship-mmsi。
+
+    缺键或文件不可读时回退到 OWN_MMSI 常量，保证模拟器在 properties 不存在时仍可运行。
+    """
+    try:
+        for line in Path(properties_path).read_text(encoding='utf-8').splitlines():
+            line = line.strip()
+            if line.startswith('ais.own-ship-mmsi='):
+                value = line.split('=', 1)[1].strip()
+                if value and value.isdigit():
+                    return value
+    except OSError:
+        pass
+    return OWN_MMSI
+
+
+def build_routes(route_path=DEFAULT_ROUTE, own_ship_mmsi=OWN_MMSI):
+    if own_ship_mmsi in ('900001222', '900002222'):
+        raise ValueError('本船 MMSI 不能与目标船 ID 冲突')
     slow_start = interpolate(START, END, 1000/haversine_m(START, END))
     return [
-        Vessel(OWN_MMSI, load_route_path(route_path), 11.5),
+        Vessel(own_ship_mmsi, load_route_path(route_path), 11.5),
         Vessel('900001222', (offset(END, -220), offset(START, -220)), 11.0),
         Vessel('900002222', (offset(slow_start, -480), offset(END, -480)), 7.0, 7.0),
     ]
+
+
+def build_close_approach_routes(route_path=DEFAULT_ROUTE, target_separation_m=50.0,
+                                own_ship_mmsi=OWN_MMSI):
+    """可复现目标接近场景：本船沿用默认路线，两目标船相向运动构造最小间距。
+
+    两非本船目标沿 START→END 轴线相向运动，横向偏移 target_separation_m/2，
+    使其全程最小间距等于 target_separation_m（在轴线中点交汇时刻取得）。
+    半长 500 m、速度 10 m/s → 50 s 到达交汇点，60 tick (1 s) 内覆盖接近与远离。
+    """
+    if own_ship_mmsi in ('900001222', '900002222'):
+        raise ValueError('本船 MMSI 不能与目标船 ID 冲突')
+    own_path = load_route_path(route_path)
+    center = interpolate(START, END, 0.5)
+    mid_lat = math.radians((START[1] + END[1]) / 2)
+    lon_scale = 6371000 * math.pi / 180 * math.cos(mid_lat)
+    lat_scale = 6371000 * math.pi / 180
+    dx = (END[0] - START[0]) * lon_scale
+    dy = (END[1] - START[1]) * lat_scale
+    length = math.hypot(dx, dy)
+    ex, ey = dx / length, dy / length
+    nx, ny = -ey, ex
+    half = 500.0
+    sep = target_separation_m
+    v_kn = 10.0 / KNOT_TO_MPS
+
+    def shift(base, along, across):
+        return (base[0] + along * ex / lon_scale + across * nx / lon_scale,
+                base[1] + along * ey / lat_scale + across * ny / lat_scale)
+
+    p1_start = shift(center, half, sep / 2.0)
+    p1_end = shift(center, -half, sep / 2.0)
+    p2_start = shift(center, -half, -sep / 2.0)
+    p2_end = shift(center, half, -sep / 2.0)
+    return [
+        Vessel(own_ship_mmsi, own_path, 11.5),
+        Vessel('900001222', (p1_start, p1_end), v_kn, v_kn),
+        Vessel('900002222', (p2_start, p2_end), v_kn, v_kn),
+    ]
+
+
+def build_routes_for(cfg):
+    if cfg.scenario == 'close-approach':
+        return build_close_approach_routes(cfg.route_path, cfg.target_separation_m, cfg.own_ship_mmsi)
+    return build_routes(cfg.route_path, cfg.own_ship_mmsi)
 
 
 # ---------------------------------------------------------------------------
@@ -184,6 +251,9 @@ class SimulationConfig:
     route_path: str = str(DEFAULT_ROUTE)
     output_dir: Optional[Path] = None
     ais_topic: str = AIS_TOPIC
+    own_ship_mmsi: str = OWN_MMSI
+    scenario: str = 'default'
+    target_separation_m: float = 50.0
 
     def __post_init__(self):
         if isinstance(self.sensors, str):
@@ -227,6 +297,14 @@ class SimulationConfig:
             raise ValueError('AIS topic 不能与观测 topic 相同')
         if self.output_dir is not None:
             self.output_dir = Path(self.output_dir)
+        if not isinstance(self.own_ship_mmsi, str) or not self.own_ship_mmsi.isascii() \
+                or not self.own_ship_mmsi.isdigit():
+            raise ValueError('own_ship_mmsi 必须为数字字符串')
+        if self.own_ship_mmsi in TARGET_MMSIS:
+            raise ValueError('本船 MMSI 不能与目标船 ID 冲突')
+        if self.scenario not in ('default', 'close-approach'):
+            raise ValueError('scenario 必须为 default 或 close-approach')
+        self.target_separation_m = _finite(self.target_separation_m, 'target_separation_m', 0.000001)
 
 
 def _validate_targets(cfg, vessels):
@@ -273,6 +351,8 @@ def compute_tick(vessels, elapsed, cfg, rngs, tick_dt_utc, tick_dt_local, jump_d
                                            ('vision', VISION_TOPIC, VISION_CONFIDENCE)):
             if source not in cfg.sensors:
                 continue
+            if v.mmsi == cfg.own_ship_mmsi:
+                continue
             if rngs[source + '_drop'].random() < getattr(cfg, source + '_drop_rate'):
                 continue
             noise = getattr(cfg, source + '_noise_m')
@@ -297,7 +377,8 @@ def _build_manifest(cfg, truth, messages, mode='offline', actual_epoch=None, sta
     params = {name: getattr(cfg, name) for name in (
         'sensors', 'radar_noise_m', 'vision_noise_m', 'radar_drop_rate',
         'vision_drop_rate', 'seed', 'ais_off', 'interval', 'ticks', 'start_at',
-        'dropouts', 'jumps', 'ais_topic')}
+        'dropouts', 'jumps', 'ais_topic', 'own_ship_mmsi', 'scenario',
+        'target_separation_m')}
     params['epoch'] = iso_z(actual_epoch or cfg.epoch) if (actual_epoch or cfg.epoch) else None
     params['fixedTimeline'] = cfg.epoch is not None or mode == 'offline'
     return {'mode': mode, 'status': status, 'params': params,
@@ -321,7 +402,7 @@ def _write_output(output_dir, truth, messages, manifest):
 def simulate_offline(cfg):
     if cfg.ticks <= 0:
         raise ValueError('离线运行必须指定正数 ticks')
-    vessels = build_routes(cfg.route_path)
+    vessels = build_routes_for(cfg)
     _validate_targets(cfg, vessels)
     _reserve_output(cfg.output_dir)
     epoch = cfg.epoch or datetime.now(timezone.utc)
@@ -343,11 +424,11 @@ class WuhanPublisher(BaseMqttPublisher):
     def __init__(self, config, route_path=DEFAULT_ROUTE, start_at=0.0,
                  dropouts=(), jumps=(), sim_cfg=None):
         super().__init__(config)
-        self.routes = build_routes(route_path)
         self.sim_cfg = sim_cfg or SimulationConfig(route_path=str(route_path), start_at=start_at,
-                                                  dropouts=tuple(dropouts), jumps=tuple(jumps),
-                                                  ticks=0, ais_topic=config.topic)
+                                                   dropouts=tuple(dropouts), jumps=tuple(jumps),
+                                                   ticks=0, ais_topic=config.topic)
         self.sim_cfg.ais_topic = config.topic
+        self.routes = build_routes_for(self.sim_cfg)
         _validate_targets(self.sim_cfg, self.routes)
         _reserve_output(self.sim_cfg.output_dir)
         self.start_at = self.sim_cfg.start_at
@@ -468,6 +549,13 @@ def main():
     parser.add_argument('--epoch')
     parser.add_argument('--output-dir')
     parser.add_argument('--offline', action='store_true')
+    parser.add_argument('--own-ship-mmsi', default=load_own_ship_mmsi(),
+                        help='雷达/视觉排除的本船 MMSI，默认读 application.properties 的 ais.own-ship-mmsi')
+    parser.add_argument('--scenario', default='default',
+                        choices=('default', 'close-approach'),
+                        help='场景：default 为默认三船，close-approach 构造两目标接近')
+    parser.add_argument('--target-separation-m', type=float, default=50.0,
+                        help='close-approach 场景两目标最小间距米，必须为有限正数')
     args = parser.parse_args()
     try:
         cfg = SimulationConfig(
@@ -477,7 +565,9 @@ def main():
             epoch=parse_epoch(args.epoch) if args.epoch else None, interval=args.interval,
             ticks=args.ticks, start_at=args.start_at, dropouts=tuple(parse_injection(args.dropout, 'START:END')),
             jumps=tuple(parse_injection(args.jump, 'TIME:LAT')), route_path=args.route,
-            output_dir=Path(args.output_dir) if args.output_dir else None, ais_topic=args.topic)
+            output_dir=Path(args.output_dir) if args.output_dir else None, ais_topic=args.topic,
+            own_ship_mmsi=args.own_ship_mmsi, scenario=args.scenario,
+            target_separation_m=args.target_separation_m)
         if not 1 <= args.port <= 65535:
             raise ValueError('port 超出范围')
         if args.offline:

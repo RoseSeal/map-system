@@ -8,6 +8,30 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+APPLICATION_PROPERTIES = (Path(__file__).resolve().parent.parent / 'backend' / 'map-service'
+                          / 'src' / 'main' / 'resources' / 'application.properties')
+_DEFAULT_OWN_MMSI = '123456789'
+_UNSET = object()
+
+
+def load_own_ship_mmsi(properties_path=APPLICATION_PROPERTIES):
+    """从 backend application.properties 读取 ais.own-ship-mmsi。
+
+    与模拟器 wuhan_yangtze_ais_simulator.load_own_ship_mmsi 规则一致：缺键或文件不可读
+    时回退到 _DEFAULT_OWN_MMSI 常量。每次调用都重新读取，反映配置最新值。
+    """
+    try:
+        for line in Path(properties_path).read_text(encoding='utf-8').splitlines():
+            line = line.strip()
+            if line.startswith('ais.own-ship-mmsi='):
+                value = line.split('=', 1)[1].strip()
+                if value and value.isdigit():
+                    return value
+    except OSError:
+        pass
+    return _DEFAULT_OWN_MMSI
+
+
 def haversine_m(a, b):
     lon1, lat1, lon2, lat2 = map(math.radians, (*a, *b))
     h = math.sin((lat2-lat1)/2)**2 + math.cos(lat1)*math.cos(lat2)*math.sin((lon2-lon1)/2)**2
@@ -246,14 +270,104 @@ def _validated_messages(rows, ais_topic):
     return result
 
 
-def verify_observations(truth, messages, max_distance_m, ais_topic='usv/AisMessage'):
-    _number(max_distance_m, 'max_distance_m', 0.000001, 40000000)
-    truth = _validated_truth(truth)
-    messages = _validated_messages(messages, ais_topic)
+def compute_proximity(truth, own_ship_mmsi, proximity_threshold_m, sample_interval_s=None):
+    """报告非本船目标间的最小间距、目标对、UTC最小时刻和门限内连续时段。
+
+    truth 为已校验真值列表。排除 own_ship_mmsi 后，按 UTC 时间分组计算目标对间距。
+    返回全局最小间距、达成该最小值的目标对与最早 UTC 时刻，以及该目标对间距严格小于
+    proximity_threshold_m 的连续时段列表。
+
+    sample_interval_s 为采样间隔秒数（可选）。提供时，相邻样本 UTC 间隔超过
+    sample_interval_s*1.5 视为缺口，断开当前区间；不提供时按相邻样本连续合并，
+    但每个区间报告 sampleCount，调用方可据此判断区间内是否含缺口。
+    """
+    _number(proximity_threshold_m, 'proximity_threshold_m', 0.000001, 40075000)
+    if sample_interval_s is not None:
+        sample_interval_s = _number(sample_interval_s, 'sample_interval_s', 0.000001, 40075000)
     by_time = {}
     for t in truth:
+        if own_ship_mmsi is not None and t['targetId'] == own_ship_mmsi:
+            continue
         by_time.setdefault(t['timestampUtc'], []).append(t)
-    off_ids = sorted({t['targetId'] for t in truth if not t['aisEnabled']})
+    times = sorted(by_time)
+    parsed_times = {ts: datetime.fromisoformat(ts[:-1] + '+00:00') for ts in times}
+    pair_dist_by_time = {}
+    min_sep = float('inf')
+    min_pair = None
+    min_utc = None
+    for ts in times:
+        rows = by_time[ts]
+        for i in range(len(rows)):
+            for j in range(i + 1, len(rows)):
+                a, b = rows[i], rows[j]
+                d = haversine_m((a['longitude'], a['latitude']), (b['longitude'], b['latitude']))
+                pair = tuple(sorted((a['targetId'], b['targetId'])))
+                pair_dist_by_time.setdefault(pair, {})[ts] = d
+                if d < min_sep:
+                    min_sep = d
+                    min_pair = pair
+                    min_utc = ts
+    intervals = []
+    if min_pair is not None:
+        dists = pair_dist_by_time[min_pair]
+        in_interval = False
+        start = None
+        end = None
+        count = 0
+        prev_ts = None
+        for ts in times:
+            d = dists.get(ts)
+            below = d is not None and d < proximity_threshold_m
+            gap = False
+            if sample_interval_s is not None and prev_ts is not None:
+                gap = (parsed_times[ts] - parsed_times[prev_ts]).total_seconds() > sample_interval_s * 1.5
+            if below and (not in_interval or gap):
+                if in_interval:
+                    intervals.append({'startUtc': start, 'endUtc': end, 'sampleCount': count})
+                in_interval = True
+                start = ts
+                end = ts
+                count = 1
+            elif below and in_interval:
+                end = ts
+                count += 1
+            elif not below and in_interval:
+                in_interval = False
+                intervals.append({'startUtc': start, 'endUtc': end, 'sampleCount': count})
+                start = None
+                end = None
+                count = 0
+            prev_ts = ts
+        if in_interval:
+            intervals.append({'startUtc': start, 'endUtc': end, 'sampleCount': count})
+    return {
+        'minSeparationM': (min_sep if min_pair is not None else None),
+        'targetPair': (list(min_pair) if min_pair is not None else None),
+        'minSeparationUtc': min_utc,
+        'intervals': intervals,
+        'proximityThresholdM': proximity_threshold_m,
+        'sampleIntervalS': sample_interval_s,
+    }
+
+
+def verify_observations(truth, messages, max_distance_m, ais_topic='usv/AisMessage',
+                        own_ship_mmsi=_UNSET, proximity_threshold_m=None,
+                        proximity_sample_interval_s=None):
+    _number(max_distance_m, 'max_distance_m', 0.000001, 40000000)
+    if own_ship_mmsi is _UNSET:
+        own_ship_mmsi = load_own_ship_mmsi()
+    if own_ship_mmsi is not None:
+        if isinstance(own_ship_mmsi, bool) or not isinstance(own_ship_mmsi, str):
+            raise ValueError('own_ship_mmsi 必须为字符串或 None')
+        if not own_ship_mmsi.strip():
+            raise ValueError('own_ship_mmsi 必须为非空字符串或 None')
+    truth = _validated_truth(truth)
+    messages = _validated_messages(messages, ais_topic)
+    match_truth = [t for t in truth if t['targetId'] != own_ship_mmsi] if own_ship_mmsi else list(truth)
+    by_time = {}
+    for t in match_truth:
+        by_time.setdefault(t['timestampUtc'], []).append(t)
+    off_ids = sorted({t['targetId'] for t in match_truth if not t['aisEnabled']})
     on_ids = {t['targetId'] for t in truth if t['aisEnabled']}
     ais_counts = {}
     for msg in messages:
@@ -264,6 +378,7 @@ def verify_observations(truth, messages, max_distance_m, ais_topic='usv/AisMessa
     report = {'aisOffTargetIds': off_ids,
               'aisOffAisCount': sum(v['aisCount'] for v in off.values()),
               'aisCounts': ais_counts, 'maxDistanceM': max_distance_m,
+              'ownShipMmsi': own_ship_mmsi,
               'matching': 'UTC timestamp, maximum cardinality then minimum total distance'}
     for source, topic in [('RADAR', 'usv/RadarObservation'), ('VISION', 'usv/VisionObservation')]:
         obs_by_time = {}
@@ -286,9 +401,10 @@ def verify_observations(truth, messages, max_distance_m, ais_topic='usv/AisMessa
                 if target in off:
                     off[target][source] += 1
                 details.append({'timestampUtc': ts, 'targetId': target, 'observationIndex': oi, 'errorM': error})
+        expected = len(match_truth)
         report[source] = {
-            'expected': len(truth), 'observed': observed, 'matched': matched,
-            'missing': len(truth) - matched, 'unmatched': observed - matched,
+            'expected': expected, 'observed': observed, 'matched': matched,
+            'missing': expected - matched, 'unmatched': observed - matched,
             'meanErrorM': sum(errors)/len(errors) if errors else None,
             'rmseErrorM': math.sqrt(sum(e*e for e in errors)/len(errors)) if errors else None,
             'maxErrorM': max(errors) if errors else None,
@@ -298,8 +414,11 @@ def verify_observations(truth, messages, max_distance_m, ais_topic='usv/AisMessa
     report['aisOffTargets'] = off
     # 有开机目标时要求 AIS 流确实出现，避免根本没订阅 AIS 却声称关闭目标零报文。
     report['aisStreamObserved'] = bool(on_ids) and all(ais_counts.get(m, 0) > 0 for m in on_ids)
-    report['pass'] = bool(truth) and bool(off) and report['aisStreamObserved'] and all(
+    report['pass'] = bool(match_truth) and bool(off) and report['aisStreamObserved'] and all(
         v['pass'] for v in off.values()) and all(report[s]['unmatched'] == 0 for s in ('RADAR', 'VISION'))
+    if proximity_threshold_m is not None:
+        report['proximity'] = compute_proximity(truth, own_ship_mmsi, proximity_threshold_m,
+                                                proximity_sample_interval_s)
     return report
 
 
@@ -310,12 +429,24 @@ def main():
     parser.add_argument('--max-distance-m', type=float, required=True)
     parser.add_argument('--report')
     parser.add_argument('--ais-topic', default='usv/AisMessage')
+    parser.add_argument('--own-ship-mmsi', default=load_own_ship_mmsi(),
+                        help='本船 MMSI，核对器 expected 与匹配排除该目标；'
+                             '默认读 application.properties 的 ais.own-ship-mmsi；'
+                             '传 none 表示不排除任何目标')
+    parser.add_argument('--proximity-threshold-m', type=float, default=None,
+                        help='目标接近门限米，报告最小间距/目标对/最小时刻/连续时段')
+    parser.add_argument('--proximity-sample-interval-s', type=float, default=None,
+                        help='采样间隔秒，相邻样本间隔超过 1.5 倍该值视为缺口断开区间')
     args = parser.parse_args()
     try:
         if args.report and Path(args.report).resolve() in {Path(args.truth).resolve(), Path(args.messages).resolve()}:
             raise ValueError('报告不能覆盖输入文件')
+        own_ship = None if args.own_ship_mmsi.lower() == 'none' else args.own_ship_mmsi
         report = verify_observations(load_jsonl(args.truth), load_jsonl(args.messages),
-                                     args.max_distance_m, args.ais_topic)
+                                     args.max_distance_m, args.ais_topic,
+                                     own_ship_mmsi=own_ship,
+                                     proximity_threshold_m=args.proximity_threshold_m,
+                                     proximity_sample_interval_s=args.proximity_sample_interval_s)
         text = json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2)
         if args.report:
             with Path(args.report).open('x', encoding='utf-8') as stream:
