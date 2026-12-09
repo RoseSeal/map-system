@@ -278,6 +278,44 @@ describe('useRiskStore', () => {
     expect(useRiskStore.getState().activeAdvisory?.advisory_id).toBe('advisory-uuid-1');
   });
 
+  // 撤回契约见 docs/reliability/advisory-renewal-and-fallback.md §5。
+  it('withdrawn advisory with the active id archives it as WITHDRAWN', () => {
+    const store = useRiskStore.getState();
+    store.upsertAdvisory(advisoryFixture);
+    store.upsertAdvisory({
+      ...advisoryFixture,
+      event_id: 'advisory-event-withdraw',
+      status: 'WITHDRAWN',
+      supersedes_id: null,
+      summary: '建议已撤回：相关目标风险已解除',
+    });
+
+    const state = useRiskStore.getState();
+    expect(state.activeAdvisory).toBeNull();
+    expect(state.archivedAdvisories).toHaveLength(1);
+    expect(state.archivedAdvisories[0].advisory_id).toBe('advisory-uuid-1');
+    expect(state.archivedAdvisories[0].status).toBe('WITHDRAWN');
+    expect(state.archivedAdvisories[0].summary).toBe(advisoryFixture.summary);
+  });
+
+  it('withdrawn advisory for another id is ignored', () => {
+    const store = useRiskStore.getState();
+    store.upsertAdvisory(advisoryFixture2);
+    store.upsertAdvisory({ ...advisoryFixture, status: 'WITHDRAWN' });
+
+    const state = useRiskStore.getState();
+    expect(state.activeAdvisory?.advisory_id).toBe('advisory-uuid-2');
+    expect(state.archivedAdvisories).toHaveLength(0);
+  });
+
+  it('withdrawn advisory without an active one is ignored', () => {
+    useRiskStore.getState().upsertAdvisory({ ...advisoryFixture, status: 'WITHDRAWN' });
+
+    const state = useRiskStore.getState();
+    expect(state.activeAdvisory).toBeNull();
+    expect(state.archivedAdvisories).toHaveLength(0);
+  });
+
   it('duplicate advisory with same id is ignored', () => {
     const store = useRiskStore.getState();
     store.upsertAdvisory(advisoryFixture);

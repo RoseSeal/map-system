@@ -56,4 +56,17 @@ describe('AdvisoryCard', () => {
     render(<AdvisoryCard isDarkMode={false} />);
     expect(screen.getByText('ALARM')).toBeTruthy();
   });
+
+  // 规则备用提示标识，契约见 docs/reliability/advisory-renewal-and-fallback.md §5。
+  it('marks rule fallback advisories', () => {
+    setupMock({ ...advisoryFixture, provider: 'fallback' });
+    render(<AdvisoryCard isDarkMode={false} />);
+    expect(screen.getByText('规则备用提示')).toBeTruthy();
+  });
+
+  it('does not mark model advisories as fallback', () => {
+    setupMock({ ...advisoryFixture, provider: 'zhipu' });
+    render(<AdvisoryCard isDarkMode={false} />);
+    expect(screen.queryByText('规则备用提示')).toBeNull();
+  });
 });

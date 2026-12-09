@@ -1,7 +1,7 @@
 # Architecture Decisions and Review Findings
 
 > 用途：记录当前稳定架构决策，以及围绕这些决策沉淀出的实现级 review finding
-> 最后更新：2026-10-26（新增 ADR-017 航标通告：LLM 只抽取原文、状态离线推演、航线命中确定性计算）
+> 最后更新：2026-12-09（新增 ADR-018 advisory 到期续发、撤回与规则备用提示）
 > 关系说明：架构概览以 `docs/ARCHITECTURE.md` 为准；协议真值以 `docs/EVENT_SCHEMA.md` 为准；本文档承接关键设计取舍与相关复盘结论
 
 ---
@@ -745,6 +745,33 @@ Trade-off：长江武汉航道局航标通告为半结构化中文 HTML，坐标
 - 不在后端运行时调用 LLM 或推演状态。
 - 不把航标命中交给 advisory agent 或复用 `SceneRiskStateTracker`：提醒状态独立，advisory 触发与去重（ADR-016）不变。
 - 不对无坐标的里程 / 地名描述做空间换算；此类条目只更新已收录航标的状态，或进入待复核。
+
+### ADR-018
+
+Advisory 增加到期续发、风险解除撤回与 Agent 失败后的规则备用提示；三者都不改 `ADVISORY` 字段结构，不新增错误码
+
+Trade-off：ADR-016 之后，建议固定有效 `valid-seconds`，同一会遇在已覆盖等级之内不再触发；Agent 失败只发 `ERROR`，随后按 30 → 60 → 120 s 退避重试。武汉完整时间线的场景 05 运行（competition 仓库 `task/03-定题可行性/B1-场景05-建议覆盖与数值一致.md`）中，未覆盖时段来自两处：ALARM 建议到期后会遇仍危险约 130 s；两个目标同时非 SAFE 时 Agent 连续迭代超限。需要在“延长有效期 / 按 TCPA 设有效期”“到期重新生成”之间，以及“失败时只报错”“失败时给出不经模型的提示”之间取舍，并保证评测脚本能区分模型建议与规则提示。
+
+#### 决策
+
+- **到期续发**：`SceneRiskStateTracker` 为每个会遇记录覆盖到期时间（完成回调时刻加 `valid-seconds`）。到期前 `renewal-lead-seconds`（默认 20 s）若会遇仍危险，按当前快照重新触发 Agent；续发失败按 ADR-016 退避，不逐帧重试。续发只在会遇级去重开启时生效。
+- **撤回**：会遇因安全满 `encounter-clear-seconds` 或目标消失而移除时，tracker 经 `AdvisoryTriggerPort.onOpenEncountersChanged` 通知仍未结束的会遇集合；`AdvisoryService` 若当前未过期建议的 `affected_targets` 与该集合无交集，发送 `status=WITHDRAWN` 的 `ADVISORY`。续发与撤回共用 `llm.advisory.renewal-enabled`。
+- **规则备用提示**：Agent 迭代超限、提供商失败、工具失败、输出校验失败、本船航向校验不通过、执行器拒绝任务时，先照常发送原 `ERROR`，再由 `RuleBasedAdvisoryBuilder` 从触发快照生成 `provider=fallback` 的建议：危险目标的等级、DCPA、TCPA 与会遇类型，以及按本船让路 / 直航角色给出的规则条款级动作，不给具体转角或航速。备用提示不计入 tracker 覆盖，退避重试照常进行，模型成功后以 `supersedes_id` 顶替。开关 `llm.advisory.fallback-enabled`，有效期 `fallback-valid-seconds`（默认 150 s，长于最大重试间隔 120 s）。
+- **默认值**：代码默认三项关闭，`application.properties` 开启。基线复现使用 `0640239`，不依赖开关。
+
+#### 理由
+
+- 续发选择重新生成而非延长有效期：建议中的动作（如“右转 30°”）执行后即过时，延长有效期会让过时内容继续展示。按 TCPA 设有效期仍需在到期时处理同一问题。
+- 撤回沿用会遇结束的判定（含 30 s 去抖），不引入第二套“风险解除”规则；风险等级在阈值附近逐帧往返（TODO“风险等级阈值滞回”）时不会反复撤回。
+- 备用提示只用快照事实与条款，避免把未经工具评估的机动数值当作建议发布；不计入覆盖，保证模型恢复后仍会给出完整建议。
+- 撤回以 `ADVISORY` 事件、`valid_until=timestamp` 表达，场景 05 统计脚本无需修改即可把它当作“顶替”截断旧建议，且撤回事件本身不计覆盖；备用提示以 `provider=fallback` 区分，对比表可单列其覆盖时长。
+
+#### 明确否决的方向
+
+- 不在 Agent 生成前先发规则提示（会让每次触发都先出现一条低质量建议）；若实测首条覆盖超过 30 s 再评估。
+- 不新增错误码或 SSE 事件类型；不改 `ADVISORY` 字段结构。
+- 不为旧触发逻辑（`encounter-dedup-enabled=false`）实现续发与撤回。
+- 不处理“生成后复核”与航速、CPA 等其余数值的一致性校验（TODO 中保留）。
 
 ---
 

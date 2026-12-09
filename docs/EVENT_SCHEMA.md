@@ -24,6 +24,7 @@
 | v2 | 2026-07-11 | `target.predicted_trajectory.prediction_type` 增补枚举值 `"gru"`：learned 轨迹预测启用且本帧由 GRU sidecar 生成时标识生成器；默认、禁用与降级路径仍为 `"cv"`，字段结构不变 |
 | v2 | 2026-10-26 | risk SSE 新增 `NOTICE_ALERT`：本船计划航线前瞻窗口经过有效航标缓冲范围时的确定性提醒，附通告来源与原文依据 |
 | v2 | 2026-11-23 | `ADVISORY` 新增发布前本船 COG 一致性校验与错误码 `ADVISORY_COG_MISMATCH`；Agent loop 超过最大迭代次数改用独立错误码 `ADVISORY_MAX_ITERATIONS_EXCEEDED` |
+| v2 | 2026-12-09 | `ADVISORY.status` 增补 `WITHDRAWN`（相关目标风险解除后撤回当前建议）；`ADVISORY.provider` 增补 `fallback`（Agent 生成失败后的规则备用提示）；新增到期续发。不新增错误码，字段结构不变（ADR-018） |
 
 ## 1. 文档定位
 
@@ -302,6 +303,9 @@ data: {"event_id":"server-event-xxx", ...payload}
 - 通过 risk SSE 通道下发，独立于 `EXPLANATION`
 - 不进入最新快照 replay 缓存，新连接不补发
 - 生命周期：前端收到新 advisory 时将旧 active advisory 标记为 `SUPERSEDED` 并归档
+- 到期续发（`llm.advisory.renewal-enabled=true`）：当前建议到期前 `renewal-lead-seconds`，若相关会遇仍处于危险状态，后端重新生成建议，新建议以 `supersedes_id` 顶替旧建议
+- 撤回（`llm.advisory.renewal-enabled=true`）：当前建议的 `affected_targets` 全部不再处于未结束会遇（危险解除满 `encounter-clear-seconds` 或目标消失）且建议未过期时，后端发送一条 `status="WITHDRAWN"` 的 `ADVISORY`：`advisory_id` 为被撤回建议的 ID，`supersedes_id` 为 `null`，`valid_until` 等于 `timestamp`，`affected_targets`、`provider`、`snapshot_version`、`risk_level` 沿用被撤回建议，`summary` 以“建议已撤回”开头，`recommended_action.type="MONITOR"`、`urgency="LOW"`，`evidence_items` 为空数组。前端收到后，若其 ID 等于当前 active advisory，则将其以 `WITHDRAWN` 归档并清空 active；否则忽略。撤回后下一条建议的 `supersedes_id` 为 `null`
+- 规则备用提示（`llm.advisory.fallback-enabled=true`）：Agent 生成失败（见下方错误码，以及 `LLM_*` 提供商失败、工具失败、执行器拒绝任务）时，先照常发送 `ERROR`，再发送一条 `provider="fallback"` 的 `ACTIVE` advisory。内容只取触发快照中的风险事实与避碰规则条款，不含经工具评估的机动数值；`summary` 以“规则备用提示”开头，`evidence_items` 每个危险目标一条 `[source: risk_snapshot]`，末条为 `[source: rule_fallback]` 并写明触发失败的错误码；`valid_until` 为 `timestamp` 加 `fallback-valid-seconds`。快照中无危险目标时不发送。快照版本滞后丢弃的路径不发送
 
 ```json
 {
@@ -339,11 +343,11 @@ data: {"event_id":"server-event-xxx", ...payload}
 | `risk_object_id` | `string` | 关联的风险快照帧 ID |
 | `snapshot_version` | `number` | 触发此 advisory 的快照版本号 |
 | `scope` | `string` | 固定为 `SCENE` |
-| `status` | `string` | `ACTIVE` / `SUPERSEDED` |
+| `status` | `string` | `ACTIVE` / `SUPERSEDED` / `WITHDRAWN`；后端只发送 `ACTIVE` 与 `WITHDRAWN`，`SUPERSEDED` 由前端归档时标记 |
 | `supersedes_id` | `string\|null` | 被本条取代的上一条 advisory ID |
 | `valid_until` | `string` | advisory 前端展示有效期（ISO 8601） |
 | `risk_level` | `string` | 场景最高风险等级，由后端从快照填充 |
-| `provider` | `string` | LLM 提供商标识 |
+| `provider` | `string` | LLM 提供商标识；`fallback` 表示规则备用提示 |
 | `timestamp` | `string` | advisory 生成时间 |
 | `summary` | `string` | 场景级综合建议摘要 |
 | `affected_targets` | `string[]` | 涉及目标 ID 列表 |
@@ -355,7 +359,7 @@ data: {"event_id":"server-event-xxx", ...payload}
 新增错误码：
 
 - `ADVISORY_SCHEMA_FAILED`：advisory 输出解析校验失败（含 JSON/schema 字段缺失、目标 ID 未知、hydrology 与 historical_case 来源校验失败等）
-- `ADVISORY_MAX_ITERATIONS_EXCEEDED`：advisory Agent loop 达到最大迭代次数仍未产出可发布结果。该路径不发送 `ADVISORY`，完成回调释放空覆盖集合，日志保留 `exceeded max iterations` 警告；与解析/来源校验失败的 `ADVISORY_SCHEMA_FAILED` 区分
+- `ADVISORY_MAX_ITERATIONS_EXCEEDED`：advisory Agent loop 达到最大迭代次数仍未产出可发布结果。该路径不发送模型生成的 `ADVISORY`（规则备用提示开启时随后发送 `provider="fallback"` 的建议），完成回调释放空覆盖集合，日志保留 `exceeded max iterations` 警告；与解析/来源校验失败的 `ADVISORY_SCHEMA_FAILED` 区分
 - `ADVISORY_COG_MISMATCH`：`summary`、`recommended_action.description` 或 `evidence_items` 中声明的本船当前对地航向（COG），与触发快照 `own_ship.cog_deg`（与 `get_own_ship_state` 返回的 `own_ship.cog_deg` 同源）的圆周最短角差严格大于 1°。若存在本船当前航向声明但快照参考 COG 缺失或无效，同样拒发。参考 COG 有效范围为 `[0, 360)`（见 [Simulator MQTT 消息格式 §4.3](../simulator/SIMULATOR_MESSAGE_FORMAT.md#43-语义约束) 中对 AIS 无效 COG 的约定）；文本中的 `360` 按 `0` 处理，超出范围的声称值直接拒发，不做取模归一。目标船航向、拟转航向、相对转角、方位、船首向/heading 不参与比较；从当前值改为其他航向的机动描述只核对“当前值”。拒发整条建议，不重试、不修正文案、不更新上一条 advisory ID，并记录 `Advisory discarded` 前缀日志（含字段、声称值、参考值，不含完整模型文本）
 
 ### 4.8 `NOTICE_ALERT` payload（risk）
@@ -912,7 +916,7 @@ SSE 与 WebSocket chat 下行共用：
 | NoticeAlertClearReason | `PASSED` / `OFF_ROUTE` / `ROUTE_CHANGED` |
 | AtonState | `VALID` / `POSITION_UNVERIFIED` / `MALFUNCTION` / `REMOVED` |
 | AdvisoryScope | `SCENE` |
-| AdvisoryStatus | `ACTIVE` / `SUPERSEDED` |
+| AdvisoryStatus | `ACTIVE` / `SUPERSEDED` / `WITHDRAWN` |
 | AdvisoryActionType | `COURSE_CHANGE` / `SPEED_CHANGE` / `MAINTAIN_COURSE` / `MONITOR` / `UNKNOWN` |
 | AdvisoryUrgency | `LOW` / `MEDIUM` / `HIGH` / `IMMEDIATE` |
 | ChatDownlinkType | `PONG` / `CAPABILITY` / `LLM_PROVIDER_SELECTION` / `CHAT_REPLY` / `AGENT_STEP` / `SPEECH_TRANSCRIPT` / `CLEAR_HISTORY_ACK` / `EXPIRED_EXPLANATIONS_CLEARED` / `ERROR` |
