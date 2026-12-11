@@ -40,6 +40,21 @@ class DomainPenetrationCalculatorTest {
     }
 
     @Test
+    void targetDueAheadOnNorthHeadingStaysOnCentreline() {
+        // 武汉经纬度：本船航向 000，目标在正北 0.3 nm。船域前 0.5 nm、两舷 0.2 nm。
+        // 旧 toXY 会给出约 0.3 nm 的虚假横向偏移，把目标算到船域外。
+        ShipStatus own = ship(30.6, 114.3, 0.0);
+        double[] targetPos = GeoUtils.displace(30.6, 114.3, 0, GeoUtils.nmToMeters(0.3));
+        ShipStatus target = ship(targetPos[0], targetPos[1], 0.0);
+
+        Double penetration = calculator.calculate(own, target, domain(0.5, 0.2, 0.2, 0.2));
+
+        // 1 - (0.3/0.5)^2 = 0.64
+        assertThat(penetration).isNotNull();
+        assertThat(penetration).isCloseTo(0.64, org.assertj.core.api.Assertions.within(1e-3));
+    }
+
+    @Test
     void shouldHandleHeadingFallbackToCog() {
         ShipStatus own = ShipStatus.builder()
                 .latitude(30.0).longitude(120.0)
