@@ -149,6 +149,10 @@
       "applicableSituations": ["OVERTAKING"],
       "applicableRoles": ["GIVE_WAY", "STAND_ON"],
       "recommendedActionIds": ["maintain-course-and-speed", "increase-lookout"],
+      "recommendedActionIdsByRole": {
+        "GIVE_WAY": ["increase-lookout"],
+        "STAND_ON": ["maintain-course-and-speed", "increase-lookout"]
+      },
       "limitations": []
     },
     {

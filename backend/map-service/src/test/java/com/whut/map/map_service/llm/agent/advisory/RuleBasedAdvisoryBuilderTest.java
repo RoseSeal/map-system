@@ -1,6 +1,9 @@
 package com.whut.map.map_service.llm.agent.advisory;
 
 import com.whut.map.map_service.llm.agent.AgentSnapshot;
+import com.whut.map.map_service.llm.agent.graph.waterway.NavigationModeThresholds;
+import com.whut.map.map_service.llm.agent.graph.waterway.WaterwayReachTable;
+import com.whut.map.map_service.llm.agent.graph.waterway.WaterwayTestSupport;
 import com.whut.map.map_service.llm.dto.LlmRiskContext;
 import com.whut.map.map_service.llm.dto.LlmRiskOwnShipContext;
 import com.whut.map.map_service.llm.dto.LlmRiskTargetContext;
@@ -166,6 +169,107 @@ class RuleBasedAdvisoryBuilderTest {
                 assertThat(HEADING_VALUE.matcher(text).find()).as(text).isFalse();
             }
             assertThat(AdvisoryCogValidator.validate(snapshot, parsed).accepted()).isTrue();
+        }
+    }
+
+    // ---- 内河河段：改用《内河避碰规则》 ----
+
+    private static final WaterwayReachTable WUHAN = WaterwayTestSupport.wuhanTable();
+
+    private static AgentSnapshot inlandSnapshot(double ownCog, LlmRiskTargetContext... targets) {
+        LlmRiskOwnShipContext own = LlmRiskOwnShipContext.builder().id("own").cog(ownCog).sog(8.0)
+                .latitude(WaterwayTestSupport.SCENARIO05_LAT).longitude(WaterwayTestSupport.SCENARIO05_LON).build();
+        return new AgentSnapshot(7L,
+                LlmRiskContext.builder().targets(List.of(targets)).ownShip(own).build(), Map.of());
+    }
+
+    private static LlmRiskTargetContext inlandTarget(String id, RiskLevel level, EncounterType type,
+                                                     double bearingFromOwn, double cog) {
+        double[] pos = WaterwayTestSupport.offset(
+                WaterwayTestSupport.SCENARIO05_LAT, WaterwayTestSupport.SCENARIO05_LON, bearingFromOwn, 800.0);
+        LlmRiskTargetContext target = target(id, level, type, 5.0, 150);
+        target.setLatitude(pos[0]);
+        target.setLongitude(pos[1]);
+        target.setCourseDeg(cog);
+        return target;
+    }
+
+    private static AdvisoryOutputParser.ParsedAdvisory buildInland(AgentSnapshot snapshot) {
+        return RuleBasedAdvisoryBuilder.build(snapshot, TCPA_THRESHOLD, CAUSE, WUHAN, NavigationModeThresholds.DEFAULT)
+                .orElseThrow();
+    }
+
+    @Test
+    void inlandHeadOnDownboundOwnShipIsGivenWayUnderInlandRule10() {
+        // 场景 05 目标 1：COLREGS 下为对遇、双方右转；内河规则下本船下行，为被让路船
+        var parsed = buildInland(inlandSnapshot(29.6,
+                inlandTarget("t1", RiskLevel.WARNING, EncounterType.HEAD_ON, 30.0, 209.6)));
+
+        assertThat(parsed.recommendedAction().getType()).isEqualTo(AdvisoryActionType.MAINTAIN_COURSE);
+        assertThat(parsed.recommendedAction().getDescription())
+                .contains("内河避碰规则").contains("第十条").contains("会船声号")
+                .doesNotContain("COLREGS").doesNotContain("向右转向");
+        assertThat(parsed.evidenceItems()).anyMatch(e -> e.startsWith("[source: waterway]") && e.contains("对驶相遇"));
+    }
+
+    @Test
+    void inlandHeadOnUpboundOwnShipGivesWay() {
+        var parsed = buildInland(inlandSnapshot(210.0,
+                inlandTarget("t1", RiskLevel.WARNING, EncounterType.HEAD_ON, 210.0, 30.0)));
+
+        assertThat(parsed.recommendedAction().getType()).isEqualTo(AdvisoryActionType.COURSE_CHANGE);
+        assertThat(parsed.recommendedAction().getDescription()).contains("上行船应当避让下行船");
+    }
+
+    @Test
+    void inlandOwnShipOvertakingCitesInlandRule11() {
+        LlmRiskTargetContext t2 = inlandTarget("t2", RiskLevel.WARNING, EncounterType.OVERTAKING, 60.0, 29.6);
+        t2.setOwnShipRole(OwnShipRole.GIVE_WAY);
+        var parsed = buildInland(inlandSnapshot(29.6, t2));
+
+        assertThat(parsed.recommendedAction().getType()).isEqualTo(AdvisoryActionType.COURSE_CHANGE);
+        assertThat(parsed.recommendedAction().getDescription())
+                .contains("第十一条").contains("取得被追越船同意").doesNotContain("COLREGS");
+    }
+
+    @Test
+    void inlandAlarmStandOnAddsCloseQuartersRule3() {
+        var parsed = buildInland(inlandSnapshot(29.6,
+                inlandTarget("t1", RiskLevel.ALARM, EncounterType.HEAD_ON, 30.0, 209.6)));
+        assertThat(parsed.recommendedAction().getDescription()).contains("第三条").doesNotContain("第17条");
+    }
+
+    @Test
+    void withoutReachTableFallbackStaysColregs() {
+        var parsed = RuleBasedAdvisoryBuilder.build(inlandSnapshot(29.6,
+                inlandTarget("t1", RiskLevel.WARNING, EncounterType.HEAD_ON, 30.0, 209.6)),
+                TCPA_THRESHOLD, CAUSE).orElseThrow();
+        assertThat(parsed.recommendedAction().getDescription()).contains("COLREGS 第14条");
+    }
+
+    @Test
+    void inlandTextCarriesNoHeadingValueAndPassesCogValidation() {
+        List<LlmRiskTargetContext> all = new ArrayList<>();
+        all.add(inlandTarget("a", RiskLevel.ALARM, EncounterType.HEAD_ON, 30.0, 209.6));
+        LlmRiskTargetContext overtaken = inlandTarget("b", RiskLevel.WARNING, EncounterType.OVERTAKING, 60.0, 29.6);
+        overtaken.setOwnShipRole(OwnShipRole.GIVE_WAY);
+        all.add(overtaken);
+        all.add(inlandTarget("c", RiskLevel.WARNING, EncounterType.CROSSING, 120.0, 301.0));
+        all.add(inlandTarget("d", RiskLevel.WARNING, EncounterType.CROSSING, 120.0, 29.6));
+        all.add(inlandTarget("e", RiskLevel.WARNING, EncounterType.CROSSING, 120.0, 75.0));
+
+        for (LlmRiskTargetContext primary : all) {
+            AgentSnapshot snapshot = inlandSnapshot(29.6, primary);
+            var parsed = buildInland(snapshot);
+            List<String> texts = new ArrayList<>();
+            texts.add(parsed.summary());
+            texts.add(parsed.recommendedAction().getDescription());
+            texts.addAll(parsed.evidenceItems());
+            for (String text : texts) {
+                assertThat(HEADING_VALUE.matcher(text).find()).as(text).isFalse();
+                assertThat(text).as(text).doesNotContain("COLREGS");
+            }
+            assertThat(AdvisoryCogValidator.validate(snapshot, parsed).accepted()).as(primary.getTargetId()).isTrue();
         }
     }
 
