@@ -1,7 +1,7 @@
 ﻿# 海图系统 (Map-System) — Architecture Overview v0.1
 
 > 用途：项目架构概览 / AI 上下文输入 / 对外介绍
-> 最后更新：2026-10-26（v1.3 step-1：`navigation` 包、本船计划航线、航标通告离线流水线与 `NOTICE_ALERT` 提醒链路）
+> 最后更新：2026-12-11（ADR-018：advisory 到期续发、风险解除撤回与规则备用提示）
 > 维护原则：仅记录稳定的架构事实、链路与关键决策
 
 ---
@@ -172,6 +172,7 @@ RiskStreamPublisher ──→ RiskSseController ──→ 2.5D Frontend（`ENVIR
   ▼
 SceneRiskStateTracker
   │  按目标的会遇级去重：首次进入危险或风险升级才触发；失败指数退避（ADR-016）
+  │  覆盖到期前 renewal-lead-seconds 仍危险则续发；会遇结束时通知未结束会遇集合，用于撤回（ADR-018）
   ▼
 AdvisoryPipeline
   │  捕获 AgentSnapshot（深拷贝 risk / environment 状态）
@@ -181,6 +182,9 @@ AgentLoopOrchestrator
   │  工具读取的是 AgentSnapshot，不读 live 数据
   ▼
 AdvisoryPayload（含 `evidence_items` 与法规引用）
+  │  Agent 失败（超限、提供商或工具失败、校验不通过）时：先发 `ERROR`，再由 RuleBasedAdvisoryBuilder
+  │  从快照生成 `provider=fallback` 的规则备用提示（不计入覆盖，退避重试照常）
+  │  当前建议的相关目标均无未结束会遇时：发 `status=WITHDRAWN` 撤回（ADR-018）
   ▼
 RiskStreamPublisher ──→ RiskSseController ──→ 2.5D Frontend（`ADVISORY`）
 ```

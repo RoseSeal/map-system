@@ -131,7 +131,7 @@ Agent loop and tools (v1.0):
 - [backend/map-service/.../llm/agent/AgentLoopOrchestrator.java](backend/map-service/src/main/java/com/whut/map/map_service/llm/agent/AgentLoopOrchestrator.java)
 - [backend/map-service/.../llm/agent/AgentSnapshotFactory.java](backend/map-service/src/main/java/com/whut/map/map_service/llm/agent/AgentSnapshotFactory.java)
 - [backend/map-service/.../llm/agent/tool/AgentToolRegistry.java](backend/map-service/src/main/java/com/whut/map/map_service/llm/agent/tool/AgentToolRegistry.java)
-- [backend/map-service/.../llm/agent/trigger/SceneRiskStateTracker.java](backend/map-service/src/main/java/com/whut/map/map_service/llm/agent/trigger/SceneRiskStateTracker.java) — per-encounter advisory trigger dedup and retry backoff (ADR-016)
+- [backend/map-service/.../llm/agent/trigger/SceneRiskStateTracker.java](backend/map-service/src/main/java/com/whut/map/map_service/llm/agent/trigger/SceneRiskStateTracker.java) — per-encounter advisory trigger dedup and retry backoff (ADR-016); renewal before expiry and open-encounter notifications for withdrawal (ADR-018)
 - [backend/map-service/.../llm/agent/advisory/AdvisoryService.java](backend/map-service/src/main/java/com/whut/map/map_service/llm/agent/advisory/AdvisoryService.java)
 - [backend/map-service/.../llm/agent/graph/GraphQueryPort.java](backend/map-service/src/main/java/com/whut/map/map_service/llm/agent/graph/GraphQueryPort.java)
 
