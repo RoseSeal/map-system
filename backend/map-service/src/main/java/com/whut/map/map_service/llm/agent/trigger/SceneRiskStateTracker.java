@@ -37,6 +37,7 @@ public class SceneRiskStateTracker {
         RiskLevel currentLevel = RiskLevel.SAFE;
         RiskLevel attempted;
         RiskLevel covered;
+        long coveredUntil;
         Long safeSince;
         long retryAt;
         long retryDelay;
@@ -80,7 +81,10 @@ public class SceneRiskStateTracker {
         }
 
         long now = clock.millis();
-        updateEncounters(context, now);
+        boolean encounterRemoved = updateEncounters(context, now);
+        if (encounterRemoved && llmProperties.getAdvisory().isRenewalEnabled()) {
+            notifyOpenEncountersChanged();
+        }
         if (generatingFlag.get() || encounters.values().stream().noneMatch(state -> isEligible(state, now))) {
             return;
         }
@@ -103,6 +107,14 @@ public class SceneRiskStateTracker {
                 return;
             }
 
+            // reason=RENEWAL only when every selected encounter is due purely via the
+            // renewal clause (renewal due and past retryAt) and would not have been
+            // selected under the ADR-016 rules alone (ADR-018 §2.1).
+            boolean renewalOnly = attempts.values().stream()
+                    .allMatch(attempt -> renewalDue(attempt.encounter(), now)
+                            && now >= attempt.encounter().retryAt
+                            && !eligibleWithoutRenewal(attempt.encounter(), now));
+
             generatingFlag.set(true);
             for (var attempt : attempts.values()) {
                 Encounter state = attempt.encounter();
@@ -111,8 +123,8 @@ public class SceneRiskStateTracker {
                     state.retryDelay = 0;
                 }
             }
-            log.info("Advisory triggered: dedup=true targets={} snapshot={}",
-                    attempts.keySet(), snapshot.snapshotVersion());
+            log.info("Advisory triggered: dedup=true targets={} snapshot={}{}",
+                    attempts.keySet(), snapshot.snapshotVersion(), renewalOnly ? " reason=RENEWAL" : "");
 
             AdvisoryTriggerPort advisoryTriggerPort = advisoryTriggerPortProvider.getIfAvailable();
             if (advisoryTriggerPort == null) {
@@ -135,7 +147,9 @@ public class SceneRiskStateTracker {
         }
     }
 
-    private void updateEncounters(LlmRiskContext context, long now) {
+    /** @return true if any encounter was removed (clear debounce elapsed or target vanished). */
+    private boolean updateEncounters(LlmRiskContext context, long now) {
+        boolean removed = false;
         Set<String> presentTargetIds = new HashSet<>();
         for (var target : context.getTargets()) {
             String targetId = target.getTargetId();
@@ -146,6 +160,7 @@ public class SceneRiskStateTracker {
             Encounter state = encounters.get(targetId);
             if (isDangerous(target)) {
                 if (state == null || (state.safeSince != null && isCleared(state, now))) {
+                    removed |= state != null;
                     state = new Encounter();
                     encounters.put(targetId, state);
                 }
@@ -159,11 +174,25 @@ public class SceneRiskStateTracker {
                 }
                 if (isCleared(state, now)) {
                     encounters.remove(targetId);
+                    removed = true;
                 }
             }
         }
         // Context contains all tracked targets. Absence follows the existing ship expiry lifecycle.
-        encounters.keySet().retainAll(presentTargetIds);
+        removed |= encounters.keySet().retainAll(presentTargetIds);
+        return removed;
+    }
+
+    private void notifyOpenEncountersChanged() {
+        AdvisoryTriggerPort advisoryTriggerPort = advisoryTriggerPortProvider.getIfAvailable();
+        if (advisoryTriggerPort == null) {
+            return;
+        }
+        try {
+            advisoryTriggerPort.onOpenEncountersChanged(Set.copyOf(encounters.keySet()));
+        } catch (Exception e) {
+            log.warn("Advisory open-encounters notification failed: {}", e.getMessage());
+        }
     }
 
     private synchronized void complete(Map<String, Attempt> attempts, Set<String> coveredTargetIds) {
@@ -179,7 +208,10 @@ public class SceneRiskStateTracker {
                     state.covered = attempt.level();
                 }
                 state.retryDelay = 0;
-            } else if (state.covered == null || attempt.level().compareTo(state.covered) > 0) {
+                state.coveredUntil = now + llmProperties.getAdvisory().getValidSeconds() * 1000L;
+            } else if (state.covered == null
+                    || attempt.level().compareTo(state.covered) > 0
+                    || renewalDue(state, now)) {
                 scheduleRetry(targetId, state, now);
             }
         });
@@ -202,11 +234,26 @@ public class SceneRiskStateTracker {
         if (!state.dangerous) {
             return false;
         }
+        if (renewalDue(state, now) && now >= state.retryAt) {
+            return true;
+        }
+        return eligibleWithoutRenewal(state, now);
+    }
+
+    /** ADR-016 eligibility, i.e. without the ADR-018 renewal clause. */
+    private boolean eligibleWithoutRenewal(Encounter state, long now) {
         if (state.attempted == null || state.currentLevel.compareTo(state.attempted) > 0) {
             return true;
         }
         boolean notCoveredAtCurrentLevel = state.covered == null || state.currentLevel.compareTo(state.covered) > 0;
         return notCoveredAtCurrentLevel && now >= state.retryAt;
+    }
+
+    private boolean renewalDue(Encounter state, long now) {
+        LlmProperties.Advisory advisory = llmProperties.getAdvisory();
+        return advisory.isRenewalEnabled()
+                && state.covered != null
+                && now >= state.coveredUntil - advisory.getRenewalLeadSeconds() * 1000L;
     }
 
     private boolean isDangerous(LlmRiskTargetContext target) {
