@@ -220,6 +220,20 @@ export const useRiskStore = create<RiskState>()(
     upsertAdvisory: (payload: AdvisoryPayload) => {
       set((state) => {
         const prev = state.activeAdvisory;
+        if (payload.status === 'WITHDRAWN') {
+          // 撤回契约见 docs/reliability/advisory-renewal-and-fallback.md §5：
+          // 匹配当前 ID 时以原建议归档并清空 active；否则原样返回。
+          if (prev && prev.advisory_id === payload.advisory_id) {
+            return {
+              activeAdvisory: null,
+              archivedAdvisories: [
+                ...state.archivedAdvisories,
+                { ...prev, status: 'WITHDRAWN' as const },
+              ],
+            };
+          }
+          return state;
+        }
         if (prev && prev.advisory_id === payload.advisory_id) {
           return state;
         }

@@ -68,6 +68,17 @@ function AdvisoryCardContent({ advisory, isDarkMode }: AdvisoryCardProps) {
           <span className="text-[11px] font-semibold" style={{ color: 'var(--ink-900)' }}>
             场景建议
           </span>
+          {advisory.provider === 'fallback' && (
+            <span
+              className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold"
+              style={{
+                background: `color-mix(in oklch, ${color} 15%, transparent)`,
+                color,
+              }}
+            >
+              规则备用提示
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           <span
