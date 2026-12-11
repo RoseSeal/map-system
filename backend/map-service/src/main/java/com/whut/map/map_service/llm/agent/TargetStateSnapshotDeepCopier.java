@@ -85,6 +85,7 @@ public class TargetStateSnapshotDeepCopier {
                 .encounterType(source.getEncounterType())
                 .relativeBearingDeg(source.getRelativeBearingDeg())
                 .courseDifferenceDeg(source.getCourseDifferenceDeg())
+                .ownShipOvertaking(source.isOwnShipOvertaking())
                 .ownShipRole(source.getOwnShipRole())
                 .build();
     }

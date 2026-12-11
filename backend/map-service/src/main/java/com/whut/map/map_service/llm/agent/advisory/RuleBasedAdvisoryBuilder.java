@@ -83,6 +83,10 @@ public final class RuleBasedAdvisoryBuilder {
 
     /** §3.2: reuse EncounterRoleResolver; unknown geometry maps to UNKNOWN. */
     private static OwnShipRole resolveRole(LlmRiskTargetContext target) {
+        // 快照里已带风险引擎判定的角色时直接使用（只有它知道追越中谁是追越船）
+        if (target.getOwnShipRole() != null) {
+            return target.getOwnShipRole();
+        }
         if (target.getEncounterType() == null
                 || (target.getEncounterType() == EncounterType.CROSSING && target.getRelativeBearingDeg() == null)) {
             return OwnShipRole.UNKNOWN;
@@ -109,8 +113,11 @@ public final class RuleBasedAdvisoryBuilder {
             }
             case GIVE_WAY -> {
                 type = AdvisoryActionType.COURSE_CHANGE;
-                description = "目标 " + id + " 在本船右舷交叉相遇，本船为让路船。依据 COLREGS 第15、第16条，"
-                        + "应及早采取大幅度行动，宽裕让清，避免横越他船前方。具体操纵由驾驶员判断。";
+                description = primary.getEncounterType() == EncounterType.OVERTAKING
+                        ? "本船正在追越目标 " + id + "，为让路船。依据 COLREGS 第13条与第16条，"
+                                + "应宽裕让清被追越船，直至驶过让清为止。具体操纵由驾驶员判断。"
+                        : "目标 " + id + " 在本船右舷交叉相遇，本船为让路船。依据 COLREGS 第15、第16条，"
+                                + "应及早采取大幅度行动，宽裕让清，避免横越他船前方。具体操纵由驾驶员判断。";
             }
             case STAND_ON -> {
                 type = AdvisoryActionType.MAINTAIN_COURSE;

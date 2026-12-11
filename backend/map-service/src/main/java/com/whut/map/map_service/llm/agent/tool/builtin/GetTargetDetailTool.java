@@ -108,6 +108,8 @@ public class GetTargetDetailTool implements AgentTool {
         node.put("rule_explanation", t.getRuleExplanation());
         if (t.getEncounterType() != null) node.put("encounter_type", t.getEncounterType().name());
         else node.putNull("encounter_type");
+        if (t.getOwnShipRole() != null) node.put("own_ship_role", t.getOwnShipRole().name());
+        else node.putNull("own_ship_role");
     }
 
     private void buildDerivedSection(ObjectNode payload, TargetDerivedSnapshot derived) {
@@ -147,7 +149,10 @@ public class GetTargetDetailTool implements AgentTool {
         if (encounter.getEncounterType() != null) node.put("encounter_type", encounter.getEncounterType().name());
         else node.putNull("encounter_type");
         node.put("relative_bearing_deg", encounter.getRelativeBearingDeg())
-                .put("course_difference_deg", encounter.getCourseDifferenceDeg());
+                .put("course_difference_deg", encounter.getCourseDifferenceDeg())
+                .put("own_ship_overtaking", encounter.isOwnShipOvertaking());
+        if (encounter.getOwnShipRole() != null) node.put("own_ship_role", encounter.getOwnShipRole().name());
+        else node.putNull("own_ship_role");
     }
 
     private void buildRiskAssessmentNode(ObjectNode parent, TargetRiskAssessment risk) {

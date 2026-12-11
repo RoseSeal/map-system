@@ -11,7 +11,8 @@ public class EncounterRoleResolver {
         }
         return switch (classification.getEncounterType()) {
             case HEAD_ON -> OwnShipRole.MUTUAL_ACTION;
-            case OVERTAKING -> OwnShipRole.STAND_ON;
+            // 追越船让路（COLREGS 第 13 条；《内河避碰规则》第十一条）
+            case OVERTAKING -> classification.isOwnShipOvertaking() ? OwnShipRole.GIVE_WAY : OwnShipRole.STAND_ON;
             case CROSSING -> resolveCrossing(classification.getRelativeBearingDeg());
             case UNDEFINED -> OwnShipRole.UNKNOWN;
         };

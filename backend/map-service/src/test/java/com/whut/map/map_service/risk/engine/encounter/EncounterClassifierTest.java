@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EncounterClassifierTest {
 
@@ -85,5 +87,58 @@ class EncounterClassifierTest {
 
         EncounterClassificationResult result = classifier.classify(own, tgt);
         assertEquals(EncounterType.UNDEFINED, result.getEncounterType());
+    }
+
+    @Test
+    void testOvertakingTargetIsNotOwnShipOvertaking() {
+        // 目标从本船船尾赶上：本船是被追越船
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(29.9).longitude(114.0).cog(0.0).build();
+
+        EncounterClassificationResult result = classifier.classify(own, tgt);
+        assertFalse(result.isOwnShipOvertaking());
+        assertEquals(OwnShipRole.STAND_ON, new EncounterRoleResolver().resolve(result));
+    }
+
+    @Test
+    void testOwnShipOvertakingTargetAhead() {
+        // 本船从目标正后方赶上（目标在本船正前方、同向）：原先落入 CROSSING 并判为让路，
+        // 现在应判为追越，本船为追越船（让路）
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(30.01).longitude(114.0).cog(0.0).build();
+
+        EncounterClassificationResult result = classifier.classify(own, tgt);
+        assertEquals(EncounterType.OVERTAKING, result.getEncounterType());
+        assertTrue(result.isOwnShipOvertaking());
+        assertEquals(OwnShipRole.GIVE_WAY, new EncounterRoleResolver().resolve(result));
+    }
+
+    @Test
+    void testOwnShipOvertakingFromTargetPortQuarter() {
+        // 场景 05 的几何：本船约 029.6° 下行，同向目标在本船右前方约 200 m，
+        // 本船位于目标正横后大于 22.5° 的扇区内（目标船尾 ±67.5°）
+        double cog = 29.6;
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.6).longitude(114.3).cog(cog).build();
+        // 目标在本船真方位 cog+40°、约 300 m 处，航向与本船相同
+        double bearing = Math.toRadians(cog + 40.0);
+        double distM = 300.0;
+        double lat2 = 30.6 + distM * Math.cos(bearing) / 111320.0;
+        double lon2 = 114.3 + distM * Math.sin(bearing) / (111320.0 * Math.cos(Math.toRadians(30.6)));
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(lat2).longitude(lon2).cog(cog).build();
+
+        EncounterClassificationResult result = classifier.classify(own, tgt);
+        assertEquals(EncounterType.OVERTAKING, result.getEncounterType());
+        assertTrue(result.isOwnShipOvertaking());
+    }
+
+    @Test
+    void testTargetAbeamSameCourseIsCrossing() {
+        // 目标在本船正横、同向：双方都不在对方正横后 22.5° 以外的扇区，仍按交叉处理
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(30.0).longitude(114.01).cog(0.0).build();
+
+        EncounterClassificationResult result = classifier.classify(own, tgt);
+        assertEquals(EncounterType.CROSSING, result.getEncounterType());
+        assertFalse(result.isOwnShipOvertaking());
     }
 }
