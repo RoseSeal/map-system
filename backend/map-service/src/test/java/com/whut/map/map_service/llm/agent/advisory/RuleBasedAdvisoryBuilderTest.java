@@ -5,6 +5,7 @@ import com.whut.map.map_service.llm.dto.LlmRiskContext;
 import com.whut.map.map_service.llm.dto.LlmRiskOwnShipContext;
 import com.whut.map.map_service.llm.dto.LlmRiskTargetContext;
 import com.whut.map.map_service.risk.engine.encounter.EncounterType;
+import com.whut.map.map_service.risk.engine.encounter.OwnShipRole;
 import com.whut.map.map_service.shared.domain.RiskLevel;
 import com.whut.map.map_service.shared.dto.sse.AdvisoryActionType;
 import com.whut.map.map_service.shared.dto.sse.AdvisoryUrgency;
@@ -76,6 +77,18 @@ class RuleBasedAdvisoryBuilderTest {
 
         assertThat(parsed.recommendedAction().getType()).isEqualTo(AdvisoryActionType.MAINTAIN_COURSE);
         assertThat(parsed.recommendedAction().getDescription()).contains("第13条").contains("追越");
+    }
+
+    @Test
+    void overtakingOwnShipGivesWayWhenSnapshotCarriesRole() {
+        LlmRiskTargetContext overtaken = target("a", RiskLevel.WARNING, EncounterType.OVERTAKING, 10.0, 250);
+        overtaken.setOwnShipRole(OwnShipRole.GIVE_WAY);
+        var parsed = build(overtaken);
+
+        assertThat(parsed.recommendedAction().getType()).isEqualTo(AdvisoryActionType.COURSE_CHANGE);
+        assertThat(parsed.recommendedAction().getDescription())
+                .contains("本船正在追越").contains("让路").contains("第13条")
+                .doesNotContain("右舷交叉");
     }
 
     @Test

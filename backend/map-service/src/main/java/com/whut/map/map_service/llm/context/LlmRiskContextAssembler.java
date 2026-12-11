@@ -226,6 +226,7 @@ public class LlmRiskContextAssembler {
                     .domainPenetration(assessment == null ? null : assessment.getDomainPenetration())
                     .ruleExplanation(assessment == null ? null : assessment.getExplanationText())
                     .encounterType(enc.getEncounterType())
+                    .ownShipRole(enc.getOwnShipRole())
                     .build());
         }
 

@@ -72,6 +72,7 @@ public class LlmRiskContextDeepCopier {
                 .domainPenetration(source.getDomainPenetration())
                 .ruleExplanation(source.getRuleExplanation())
                 .encounterType(source.getEncounterType())
+                .ownShipRole(source.getOwnShipRole())
                 .build();
     }
 }

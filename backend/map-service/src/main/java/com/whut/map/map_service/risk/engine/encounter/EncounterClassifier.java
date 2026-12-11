@@ -65,6 +65,22 @@ public class EncounterClassifier {
             return build(targetShip.getId(), EncounterType.OVERTAKING, relBearing, courseDiff);
         }
 
+        // ── OVERTAKING（本船追越目标）────────────────────────────────────────
+        // 对称条件：本船在目标船正后方 ±overtakingSternHalfAngleDeg（即从目标正横后大于 22.5° 赶上，
+        // COLREGS 第 13 条(b)、《内河避碰规则》第十一条），且两船大致同向。
+        // 与上一分支一样只看几何，不校验本船是否更快。
+        double relBearingOfOwnFromTarget = normalizeAngle360(bearingOwnToTarget + 180.0 - tgtCog);
+        if (isWithinStern(relBearingOfOwnFromTarget, props.getOvertakingSternHalfAngleDeg())
+                && courseDiff <= props.getOvertakingCourseDiffMaxDeg()) {
+            return EncounterClassificationResult.builder()
+                    .targetId(targetShip.getId())
+                    .encounterType(EncounterType.OVERTAKING)
+                    .relativeBearingDeg(relBearing)
+                    .courseDifferenceDeg(courseDiff)
+                    .ownShipOvertaking(true)
+                    .build();
+        }
+
         // ── CROSSING ─────────────────────────────────────────────────────────
         // 兜底：几何上不满足对遇或追越条件的其余有效态势
         return build(targetShip.getId(), EncounterType.CROSSING, relBearing, courseDiff);

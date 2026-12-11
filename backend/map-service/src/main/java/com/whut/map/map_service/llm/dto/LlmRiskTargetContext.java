@@ -2,6 +2,7 @@ package com.whut.map.map_service.llm.dto;
 
 import com.whut.map.map_service.shared.domain.RiskLevel;
 import com.whut.map.map_service.risk.engine.encounter.EncounterType;
+import com.whut.map.map_service.risk.engine.encounter.OwnShipRole;
 import lombok.Builder;
 import lombok.Data;
 
@@ -24,4 +25,6 @@ public class LlmRiskTargetContext {
     private Double domainPenetration;
     private String ruleExplanation;
     private EncounterType encounterType;
+    /** 由 EncounterRoleResolver 判定的本船角色；旧快照可能为 null。 */
+    private OwnShipRole ownShipRole;
 }
