@@ -1,0 +1,526 @@
+{
+  "schemaVersion": 1,
+  "regime": "CN_INLAND",
+  "sourceNote": "条文摘要据论文仓库 analysis/claude/2026-12-11-内河避碰规则条目表.md 整理，引文经网页读取摘出，未逐字对照官方 PDF；第十四至二十条及长江 2025 年规则条目需船舶身份或航道多边形，入库但不参与匹配。",
+  "rules": [
+    {
+      "ruleId": "inland-3",
+      "ruleNumber": "3",
+      "title": "紧迫局面",
+      "summaryEn": "When two vessels have come so close that collision cannot be avoided by one vessel alone, either vessel shall take the action that best aids to avoid collision, departing from these rules if necessary.",
+      "summaryZh": "两船已逼近或处于紧迫局面时，任何一船都应当采取最有助于避碰的行动，必要时可以背离本规则。",
+      "principle": "紧迫局面下只看动作是否有助于避碰，不再按让路责任区分。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第三条",
+      "applicableInlandSituations": [
+        "HEAD_ON_ALONG_FAIRWAY",
+        "OVERTAKING",
+        "CROSSING_RIVER_VS_ALONG_FAIRWAY",
+        "CROSSING_RIVER_SAME_FLOW",
+        "CROSSING_RIVER_OPPOSITE_FLOW",
+        "SAME_DIRECTION_ALONG_FAIRWAY"
+      ],
+      "applicableRoles": [
+        "GIVE_WAY",
+        "STAND_ON",
+        "NOT_APPLICABLE"
+      ],
+      "recommendedActionIds": [
+        "increase-lookout"
+      ],
+      "limitations": []
+    },
+    {
+      "ruleId": "inland-8",
+      "ruleNumber": "8",
+      "title": "航行原则与对遇会船舷侧",
+      "summaryEn": "Up-bound vessels keep to slack water or one side of the fairway, down-bound vessels to the main stream or the middle; vessels meeting end-on or nearly end-on normally pass port to port.",
+      "summaryZh": "上行船沿缓流或航道一侧行驶，下行船沿主流或航道中间行驶；两船对遇或者接近对遇应当互以左舷会船。",
+      "principle": "武汉段为一般河段时，左舷会船是常态，但下行船可用声号要求右舷会船（第四十四条）；会船舷侧以双方声号约定为准。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第八条",
+      "applicableInlandSituations": [
+        "HEAD_ON_ALONG_FAIRWAY"
+      ],
+      "applicableRoles": [
+        "GIVE_WAY",
+        "STAND_ON"
+      ],
+      "recommendedActionIds": [
+        "increase-lookout"
+      ],
+      "limitations": [
+        "left_side_meeting_not_mandatory_in_ordinary_reach_downbound_may_request_starboard_meeting",
+        "meeting_side_set_by_downbound_sound_signal_not_observable_in_ais"
+      ]
+    },
+    {
+      "ruleId": "inland-9",
+      "ruleNumber": "9",
+      "title": "让路船与被让路船",
+      "summaryEn": "The give-way vessel shall take early action to keep clear; the vessel being given way shall watch the give-way vessel and take action to assist as circumstances require; once sound signals agree they shall not be changed.",
+      "summaryZh": "让路船应当主动避让；被让路船也应当注意让路船的行动，并按当时情况采取行动协助避让；声号统一后不得改变。",
+      "principle": "与 COLREGS 第 17 条不同，内河被让路船不要求保向保速，可采取协助性动作，但不应改变已约定的会船舷侧。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第九条",
+      "applicableInlandSituations": [
+        "CROSSING_RIVER_VS_ALONG_FAIRWAY",
+        "CROSSING_RIVER_SAME_FLOW",
+        "CROSSING_RIVER_OPPOSITE_FLOW",
+        "HEAD_ON_ALONG_FAIRWAY",
+        "OVERTAKING"
+      ],
+      "applicableRoles": [
+        "GIVE_WAY",
+        "STAND_ON"
+      ],
+      "recommendedActionIds": [],
+      "recommendedActionIdsByRole": {
+        "GIVE_WAY": [
+          "inland-keep-clear"
+        ],
+        "STAND_ON": [
+          "inland-assist-give-way",
+          "increase-lookout"
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "ruleId": "inland-10",
+      "ruleNumber": "10",
+      "title": "对驶相遇",
+      "summaryEn": "When two power-driven vessels meet head-on along the fairway, the up-bound vessel shall keep out of the way of the down-bound vessel.",
+      "summaryZh": "两机动船对驶相遇，上行船应当避让下行船（潮流河段逆流船让顺流船；湖泊、水库、平流区域单船让船队）。驶近弯曲航段或不能会船的狭窄航段时应鸣号，必要时上行船在该航段下方等候下行船驶过。",
+      "principle": "武汉段按一般河段处理：上行船为让路船，下行船为被让路船；会船舷侧由下行船的会船声号决定。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第十条",
+      "applicableInlandSituations": [
+        "HEAD_ON_ALONG_FAIRWAY"
+      ],
+      "applicableRoles": [
+        "GIVE_WAY",
+        "STAND_ON"
+      ],
+      "recommendedActionIds": [],
+      "recommendedActionIdsByRole": {
+        "GIVE_WAY": [
+          "inland-upbound-give-way",
+          "inland-answer-meeting-signal",
+          "reduce-speed"
+        ],
+        "STAND_ON": [
+          "inland-downbound-meeting-signal",
+          "inland-assist-give-way"
+        ]
+      },
+      "limitations": [
+        "bend_and_narrow_reach_waiting_requires_channel_geometry"
+      ]
+    },
+    {
+      "ruleId": "inland-11",
+      "ruleNumber": "11",
+      "title": "追越",
+      "summaryEn": "A vessel coming up with another from more than 22.5 degrees abaft her beam is overtaking; it shall sound a signal and obtain consent before overtaking, keep clear, not come too close and not cross ahead of the overtaken vessel. Overtaking is prohibited in narrow, winding and hazardous reaches, bridge areas and lock approaches.",
+      "summaryZh": "从他船正横后大于 22.5° 赶上并超过他船为追越。追越船须鸣号并取得前船同意后方可追越，应当避让被追越船，不得过于逼近，禁止拦阻被追越船的船头；被追越船条件许可时应当同意，并尽可能让出部分航道或减速。狭窄、弯曲、滩险航段，桥梁水域和船闸引航道禁止追越或者并列行驶。",
+      "principle": "追越船为让路船。与 COLREGS 不同，任何航道中追越都须鸣号并取得前船同意。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第十一条",
+      "applicableInlandSituations": [
+        "OVERTAKING"
+      ],
+      "applicableRoles": [
+        "GIVE_WAY",
+        "STAND_ON"
+      ],
+      "recommendedActionIds": [],
+      "recommendedActionIdsByRole": {
+        "GIVE_WAY": [
+          "inland-overtaking-signal-and-consent",
+          "inland-keep-clear-of-overtaken"
+        ],
+        "STAND_ON": [
+          "inland-agree-and-give-room",
+          "increase-lookout"
+        ]
+      },
+      "limitations": [
+        "no_overtaking_zones_narrow_bend_bridge_lock_require_channel_geometry",
+        "overtaking_consent_not_observable_in_ais"
+      ]
+    },
+    {
+      "ruleId": "inland-12",
+      "ruleNumber": "12",
+      "title": "横越",
+      "summaryEn": "A vessel crossing the river shall keep out of the way of vessels proceeding along the fairway and shall not cross suddenly ahead of them. Two crossing vessels on the same flow direction: the vessel with the other on her starboard side gives way; on different flow directions: the up-bound vessel gives way.",
+      "summaryZh": "横越船都必须避让顺航道或河道行驶的船，不得在其前方突然、强行横越；同流向的两横越船交叉相遇，有他船在本船右舷者应当给他船让路；不同流向的两横越船相遇，上行船应当避让下行船。",
+      "principle": "横越船与顺航道船相遇时让路关系与舷侧无关，由谁在横越决定。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第十二条",
+      "applicableInlandSituations": [
+        "CROSSING_RIVER_VS_ALONG_FAIRWAY",
+        "CROSSING_RIVER_SAME_FLOW",
+        "CROSSING_RIVER_OPPOSITE_FLOW"
+      ],
+      "applicableRoles": [
+        "GIVE_WAY",
+        "STAND_ON"
+      ],
+      "recommendedActionIds": [],
+      "recommendedActionIdsByRole": {
+        "GIVE_WAY": [
+          "inland-keep-clear",
+          "reduce-speed"
+        ],
+        "STAND_ON": [
+          "inland-assist-give-way",
+          "increase-lookout"
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "ruleId": "inland-13",
+      "ruleNumber": "13",
+      "title": "尾随行驶",
+      "summaryEn": "A vessel following another shall keep an appropriate distance from the vessel ahead.",
+      "summaryZh": "尾随行驶时，后船应当与前船保持适当距离。",
+      "principle": "同向顺航道行驶且未构成追越时，规则未规定让路关系，按尾随与一般谨慎要求处理。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第十三条",
+      "applicableInlandSituations": [
+        "SAME_DIRECTION_ALONG_FAIRWAY"
+      ],
+      "applicableRoles": [
+        "NOT_APPLICABLE"
+      ],
+      "recommendedActionIds": [
+        "inland-keep-safe-following-distance",
+        "increase-lookout"
+      ],
+      "limitations": [
+        "appropriate_following_distance_not_quantified"
+      ]
+    },
+    {
+      "ruleId": "inland-23",
+      "ruleNumber": "23",
+      "title": "能见度不良",
+      "summaryEn": "In restricted visibility vessels shall keep a proper look-out, proceed at a safe speed, use radar where available and sound the prescribed signals.",
+      "summaryZh": "能见度不良时应当加强了望，以安全航速行驶，有雷达的应当用雷达判断碰撞危险，并按规定鸣放声号。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第二十三条",
+      "applicableInlandSituations": [
+        "HEAD_ON_ALONG_FAIRWAY",
+        "OVERTAKING",
+        "CROSSING_RIVER_VS_ALONG_FAIRWAY",
+        "CROSSING_RIVER_SAME_FLOW",
+        "CROSSING_RIVER_OPPOSITE_FLOW",
+        "SAME_DIRECTION_ALONG_FAIRWAY"
+      ],
+      "applicableRoles": [
+        "GIVE_WAY",
+        "STAND_ON",
+        "NOT_APPLICABLE"
+      ],
+      "recommendedActionIds": [
+        "reduce-speed",
+        "increase-lookout"
+      ],
+      "limitations": [
+        "visibility_condition_not_integrated_with_weather_context"
+      ]
+    },
+    {
+      "ruleId": "inland-43",
+      "ruleNumber": "43",
+      "title": "声号的含义",
+      "summaryEn": "One short blast means 'I am altering my course to starboard' and, when meeting head-on, 'I request to pass on my port side'; two short blasts request passing on my starboard side.",
+      "summaryZh": "一短声表示“我正在向右转向”，对驶时又表示“要求从我左舷会船”；两短声表示“要求从我右舷会船”。",
+      "principle": "内河声号含义与 COLREGS 第 34 条不完全相同，建议中写声号时按本条含义。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第四十三条",
+      "applicableInlandSituations": [
+        "HEAD_ON_ALONG_FAIRWAY",
+        "OVERTAKING"
+      ],
+      "applicableRoles": [
+        "GIVE_WAY",
+        "STAND_ON"
+      ],
+      "recommendedActionIds": [],
+      "limitations": []
+    },
+    {
+      "ruleId": "inland-44",
+      "ruleNumber": "44",
+      "title": "会船声号",
+      "summaryEn": "When meeting head-on, the down-bound vessel shall sound the meeting signal early at a distance of more than 1 km, and the up-bound vessel shall answer immediately with the corresponding signal.",
+      "summaryZh": "对驶相遇时，下行船应当在相距 1 千米以上处及早鸣放会船声号，上行船应当立即回答相应的会船声号；声号不统一时双方应当减速、停车。",
+      "principle": "会船舷侧由下行船的声号选择，AIS 中无法得知。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第四十四条",
+      "applicableInlandSituations": [
+        "HEAD_ON_ALONG_FAIRWAY"
+      ],
+      "applicableRoles": [
+        "GIVE_WAY",
+        "STAND_ON"
+      ],
+      "recommendedActionIds": [],
+      "recommendedActionIdsByRole": {
+        "GIVE_WAY": [
+          "inland-answer-meeting-signal"
+        ],
+        "STAND_ON": [
+          "inland-downbound-meeting-signal"
+        ]
+      },
+      "limitations": [
+        "meeting_side_set_by_downbound_sound_signal_not_observable_in_ais"
+      ]
+    },
+    {
+      "ruleId": "inland-14",
+      "ruleNumber": "14",
+      "title": "客渡船",
+      "summaryEn": "Passenger ferries on the Yangtze main stream shall keep out of the way of vessels proceeding along the fairway and shall not cross, overtake or turn forcibly.",
+      "summaryZh": "长江干线客渡船应当避让顺航道或河道行驶的船，不得抢航、强行追越、强行横越或掉头。",
+      "principle": "需要船舶身份、状态或航道多边形，当前不参与匹配。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第十四条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "not_applicable_without_channel_or_vessel_type_context"
+      ]
+    },
+    {
+      "ruleId": "inland-15",
+      "ruleNumber": "15",
+      "title": "干支流交汇水域",
+      "summaryEn": "In confluence areas, vessels entering the tributary give way to vessels leaving it; between different directions the up-bound vessel gives way.",
+      "summaryZh": "干支流交汇水域，干流驶入支流的船让支流驶出的船；同向时干流船让支流驶出的船；不同向时上行船让下行船。",
+      "principle": "需要船舶身份、状态或航道多边形，当前不参与匹配。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第十五条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "not_applicable_without_channel_or_vessel_type_context"
+      ]
+    },
+    {
+      "ruleId": "inland-16",
+      "ruleNumber": "16",
+      "title": "叉河口",
+      "summaryEn": "At branch mouths, vessels on the same flow direction with another on the starboard side give way; on different flow directions the up-bound vessel gives way.",
+      "summaryZh": "叉河口相遇，同流向时右舷有他船者让路；不同流向时上行船让下行船。",
+      "principle": "需要船舶身份、状态或航道多边形，当前不参与匹配。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第十六条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "not_applicable_without_channel_or_vessel_type_context"
+      ]
+    },
+    {
+      "ruleId": "inland-17",
+      "ruleNumber": "17",
+      "title": "在航施工的工程船",
+      "summaryEn": "Power-driven vessels shall keep out of the way of engineering vessels working underway; this rule prevails over the other rules of this section.",
+      "summaryZh": "机动船应当避让在航施工的工程船，本条优先于本节其他规定。",
+      "principle": "需要船舶身份、状态或航道多边形，当前不参与匹配。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第十七条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "not_applicable_without_channel_or_vessel_type_context"
+      ]
+    },
+    {
+      "ruleId": "inland-18",
+      "ruleNumber": "18",
+      "title": "限于吃水的海船",
+      "summaryEn": "Approaching vessels shall keep out of the way of sea-going vessels constrained by draught (on the Yangtze, actual draught 7 m or more) and leave the deep-water channel to them.",
+      "summaryZh": "来船应当避让限于吃水的海船（长江以实际吃水 7 米以上为限），并让出深水航道。",
+      "principle": "需要船舶身份、状态或航道多边形，当前不参与匹配。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第十八条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "not_applicable_without_channel_or_vessel_type_context"
+      ]
+    },
+    {
+      "ruleId": "inland-19",
+      "ruleNumber": "19",
+      "title": "快速船",
+      "summaryEn": "High-speed craft (35 km/h or more in still water) shall keep well clear of all vessels.",
+      "summaryZh": "快速船（静水时速 35 千米以上）应当宽裕地让清所有船舶。",
+      "principle": "需要船舶身份、状态或航道多边形，当前不参与匹配。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第十九条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "not_applicable_without_channel_or_vessel_type_context"
+      ]
+    },
+    {
+      "ruleId": "inland-20",
+      "ruleNumber": "20",
+      "title": "掉头",
+      "summaryEn": "Passing vessels shall slow down and wait for, or keep clear of, a vessel turning round; the turning vessel shall sound a signal and turn only when it does not hinder others.",
+      "summaryZh": "过往船应当减速等候或绕开正在掉头的船；掉头船须在无碍他船时鸣号后掉头。",
+      "principle": "需要船舶身份、状态或航道多边形，当前不参与匹配。",
+      "sourceCitation": "《中华人民共和国内河避碰规则》（1991 年交通部令第 30 号，2003 年修正）第二十条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "not_applicable_without_channel_or_vessel_type_context"
+      ]
+    },
+    {
+      "ruleId": "yangtze2025-11",
+      "ruleNumber": "11",
+      "title": "分道航行",
+      "summaryEn": "In waters with traffic lanes vessels shall proceed in the designated lane, keep away from the separation line and follow the general direction of traffic flow.",
+      "summaryZh": "设有通航分道的水域，船舶应当沿规定分道行驶，远离分隔线，航向与分道总流向一致。",
+      "regime": "CN_YANGTZE_2025",
+      "principle": "武汉段适用；需要分道、横驶区、支汊口等多边形，当前不参与匹配。",
+      "sourceCitation": "《长江干线安徽至四川段船舶航行规则》（中华人民共和国海事局第 7 号，2025-05-12 施行）第十一条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "requires_traffic_separation_crossing_zone_or_branch_polygons"
+      ]
+    },
+    {
+      "ruleId": "yangtze2025-13",
+      "ruleNumber": "13",
+      "title": "横驶区",
+      "summaryEn": "Where lanes change sides, crossing shall take place only within the designated crossing zone.",
+      "summaryZh": "在分道一侧变换的水域，横驶须在规定的横驶区内进行。",
+      "regime": "CN_YANGTZE_2025",
+      "principle": "武汉段适用；需要分道、横驶区、支汊口等多边形，当前不参与匹配。",
+      "sourceCitation": "《长江干线安徽至四川段船舶航行规则》（中华人民共和国海事局第 7 号，2025-05-12 施行）第十三条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "requires_traffic_separation_crossing_zone_or_branch_polygons"
+      ]
+    },
+    {
+      "ruleId": "yangtze2025-14",
+      "ruleNumber": "14",
+      "title": "单向通航",
+      "summaryEn": "In one-way traffic waters meeting, overtaking and proceeding abreast are prohibited; up-bound vessels wait in the published waiting area.",
+      "summaryZh": "单向通航制水域禁止会让、追越、并列行驶；上行船在公布的水域等让，通过前用甚高频通报。",
+      "regime": "CN_YANGTZE_2025",
+      "principle": "武汉段适用；需要分道、横驶区、支汊口等多边形，当前不参与匹配。",
+      "sourceCitation": "《长江干线安徽至四川段船舶航行规则》（中华人民共和国海事局第 7 号，2025-05-12 施行）第十四条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "requires_traffic_separation_crossing_zone_or_branch_polygons"
+      ]
+    },
+    {
+      "ruleId": "yangtze2025-16",
+      "ruleNumber": "16",
+      "title": "进出支汊",
+      "summaryEn": "Vessels entering or leaving a branch give way to vessels proceeding along the fairway; vessels entering give way to vessels leaving.",
+      "summaryZh": "进出支汊的船应当避让顺航道行驶的船；驶进支汊的船应当避让驶出支汊的船。",
+      "regime": "CN_YANGTZE_2025",
+      "principle": "武汉段适用；需要分道、横驶区、支汊口等多边形，当前不参与匹配。",
+      "sourceCitation": "《长江干线安徽至四川段船舶航行规则》（中华人民共和国海事局第 7 号，2025-05-12 施行）第十六条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "requires_traffic_separation_crossing_zone_or_branch_polygons"
+      ]
+    },
+    {
+      "ruleId": "yangtze2025-17",
+      "ruleNumber": "17",
+      "title": "逆分道总流向行驶",
+      "summaryEn": "Where wharves or anchorages lie within 2 km of a crossing zone, vessels proceeding against the general flow of the lane give way to vessels proceeding with it.",
+      "summaryZh": "码头、锚地与横驶区相距不足 2 千米、船舶逆分道总流向行驶时，逆总流向行驶的船应当避让顺总流向行驶的船。",
+      "regime": "CN_YANGTZE_2025",
+      "principle": "武汉段适用；需要分道、横驶区、支汊口等多边形，当前不参与匹配。",
+      "sourceCitation": "《长江干线安徽至四川段船舶航行规则》（中华人民共和国海事局第 7 号，2025-05-12 施行）第十七条",
+      "applicableInlandSituations": [],
+      "applicableRoles": [],
+      "recommendedActionIds": [],
+      "limitations": [
+        "requires_traffic_separation_crossing_zone_or_branch_polygons"
+      ]
+    }
+  ],
+  "maneuverActions": [
+    {
+      "actionId": "inland-upbound-give-way",
+      "type": "KEEP_CLEAR",
+      "descriptionEn": "As the up-bound vessel, take early action to keep out of the way of the down-bound vessel and pass on the side indicated by her meeting signal.",
+      "descriptionZh": "上行船及早主动避让下行船，按下行船会船声号表明的舷侧会船。",
+      "rationale": "Rule 10: up-bound gives way to down-bound."
+    },
+    {
+      "actionId": "inland-answer-meeting-signal",
+      "type": "SOUND_SIGNAL",
+      "descriptionEn": "Answer the down-bound vessel's meeting signal immediately; if the signals do not agree, slow down or stop.",
+      "descriptionZh": "听到下行船的会船声号后立即回答相应声号；声号不统一时减速、停车。",
+      "rationale": "Rules 9 and 44."
+    },
+    {
+      "actionId": "inland-downbound-meeting-signal",
+      "type": "SOUND_SIGNAL",
+      "descriptionEn": "As the down-bound vessel, sound the meeting signal early at more than 1 km: one short blast requests passing on your port side, two short blasts on your starboard side.",
+      "descriptionZh": "下行船在相距 1 千米以上处及早鸣放会船声号：一短声要求从本船左舷会船，两短声要求从本船右舷会船。",
+      "rationale": "Rules 43 and 44."
+    },
+    {
+      "actionId": "inland-assist-give-way",
+      "type": "ASSIST_GIVE_WAY",
+      "descriptionEn": "As the vessel being given way, watch the give-way vessel and take action to assist as circumstances require, without changing the agreed passing side.",
+      "descriptionZh": "被让路船注意让路船的行动，按当时情况采取行动协助避让，不改变已约定的会船舷侧。",
+      "rationale": "Rule 9: unlike COLREGS Rule 17, the vessel being given way is expected to assist."
+    },
+    {
+      "actionId": "inland-overtaking-signal-and-consent",
+      "type": "SOUND_SIGNAL",
+      "descriptionEn": "Sound the overtaking signal and obtain the consent of the vessel ahead before overtaking.",
+      "descriptionZh": "追越前鸣放追越声号，取得被追越船同意后方可追越。",
+      "rationale": "Rule 11(2)."
+    },
+    {
+      "actionId": "inland-keep-clear-of-overtaken",
+      "type": "KEEP_CLEAR",
+      "descriptionEn": "Keep a sufficient lateral distance from the overtaken vessel, do not come too close and never cross ahead of her until finally past and clear.",
+      "descriptionZh": "追越中与被追越船保持足够横距，不得过于逼近，禁止拦阻被追越船的船头，直至驶过让清。",
+      "rationale": "Rule 11(3)."
+    },
+    {
+      "actionId": "inland-agree-and-give-room",
+      "type": "ASSIST_GIVE_WAY",
+      "descriptionEn": "On hearing the overtaking signal, agree when circumstances permit and give up part of the fairway or reduce speed where possible.",
+      "descriptionZh": "听到追越声号后，条件许可时应当同意，并尽可能让出部分航道或减速。",
+      "rationale": "Rule 11(4)."
+    },
+    {
+      "actionId": "inland-keep-clear",
+      "type": "KEEP_CLEAR",
+      "descriptionEn": "Take early action to keep well clear of the other vessel and do not cross suddenly ahead of her.",
+      "descriptionZh": "及早主动让清他船，不得在其前方突然、强行横越。",
+      "rationale": "Rules 9 and 12."
+    },
+    {
+      "actionId": "inland-keep-safe-following-distance",
+      "type": "KEEP_CLEAR",
+      "descriptionEn": "When following another vessel, keep an appropriate distance from the vessel ahead.",
+      "descriptionZh": "尾随行驶时与前船保持适当距离。",
+      "rationale": "Rule 13."
+    }
+  ]
+}

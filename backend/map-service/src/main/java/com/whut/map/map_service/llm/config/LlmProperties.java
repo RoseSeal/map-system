@@ -80,6 +80,17 @@ public class LlmProperties {
     public static class Graph {
         private boolean enabled = false;
         private String resourcePath = "classpath:colregs/rules.json";
+        /** 内河规则库（《内河避碰规则》及长江航行规则条目）；为空则不加载。 */
+        private String inlandResourcePath = "classpath:regulations/cn-inland-rules.json";
+        /** 分河段下行方位表；为空则所有位置都按 COLREGS 处理。 */
+        private String inlandReachTablePath = "classpath:waterway/wuhan-reaches.csv";
+        /** 位置到河段中心线的距离不超过该值（米）时视为在内河河段内。 */
+        private double inlandCorridorHalfWidthMeters = 1500.0;
+        /** 航行方式判定阈值（度），暂定值，见论文条目表第 6.2 节。 */
+        private double inlandDownboundMaxDeg = 30.0;
+        private double inlandCrossingMinDeg = 60.0;
+        private double inlandCrossingMaxDeg = 120.0;
+        private double inlandUpboundMinDeg = 150.0;
     }
 
     public LlmProvider resolveExplanationProvider() {

@@ -4,6 +4,8 @@ import com.whut.map.map_service.llm.agent.AgentLoopOrchestrator;
 import com.whut.map.map_service.llm.agent.AgentLoopResult;
 import com.whut.map.map_service.llm.agent.AgentSnapshot;
 import com.whut.map.map_service.llm.agent.ToolResult;
+import com.whut.map.map_service.llm.agent.graph.waterway.NavigationModeThresholds;
+import com.whut.map.map_service.llm.agent.graph.waterway.WaterwayReachTable;
 import com.whut.map.map_service.llm.client.LlmTaskType;
 import com.whut.map.map_service.llm.agent.trigger.AdvisoryTriggerPort;
 import com.whut.map.map_service.llm.agent.tool.AgentToolNames;
@@ -21,6 +23,7 @@ import com.whut.map.map_service.shared.dto.sse.AdvisoryStatus;
 import com.whut.map.map_service.shared.dto.sse.AdvisoryUrgency;
 import com.whut.map.map_service.shared.dto.sse.RecommendedAction;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -66,6 +69,10 @@ public class AdvisoryService implements AdvisoryTriggerPort {
 
     private final AtomicReference<String> lastAdvisoryId = new AtomicReference<>(null);
 
+    /** 分河段下行方位表：规则备用提示据此在内河河段改用《内河避碰规则》。未注入时按 COLREGS。 */
+    private WaterwayReachTable waterwayReachTable;
+    private NavigationModeThresholds navigationModeThresholds = NavigationModeThresholds.DEFAULT;
+
     /** ADR-018 §4.1: most recently published ACTIVE advisory payload (model or fallback). */
     private final AtomicReference<AdvisoryPayload> currentActiveAdvisory = new AtomicReference<>(null);
 
@@ -90,6 +97,18 @@ public class AdvisoryService implements AdvisoryTriggerPort {
         this.riskContextHolder = riskContextHolder;
         this.llmProperties = llmProperties;
         this.llmExecutor = llmExecutor;
+    }
+
+    @Autowired(required = false)
+    public void setWaterwayReachTable(WaterwayReachTable waterwayReachTable) {
+        this.waterwayReachTable = waterwayReachTable;
+    }
+
+    @Autowired(required = false)
+    public void setNavigationModeThresholds(NavigationModeThresholds navigationModeThresholds) {
+        if (navigationModeThresholds != null) {
+            this.navigationModeThresholds = navigationModeThresholds;
+        }
     }
 
     @Override
@@ -290,7 +309,8 @@ public class AdvisoryService implements AdvisoryTriggerPort {
                 return;
             }
             Optional<AdvisoryOutputParser.ParsedAdvisory> parsedOpt =
-                    RuleBasedAdvisoryBuilder.build(snapshot, config.getTcpaThresholdSeconds(), cause);
+                    RuleBasedAdvisoryBuilder.build(snapshot, config.getTcpaThresholdSeconds(), cause,
+                            waterwayReachTable, navigationModeThresholds);
             if (parsedOpt.isEmpty()) {
                 log.info("Advisory fallback skipped: cause={} reason={}", cause, "NO_DANGEROUS_TARGETS");
                 return;
