@@ -33,7 +33,7 @@ export type LlmQuotaStatus = 'UNKNOWN' | 'AVAILABLE' | 'LIMITED' | 'EXHAUSTED';
 export type ChatProvider = LlmProviderId;
 export type ExplanationProvider = LlmProviderId | 'fallback';
 export type AdvisoryScope = 'SCENE';
-export type AdvisoryStatus = 'ACTIVE' | 'SUPERSEDED';
+export type AdvisoryStatus = 'ACTIVE' | 'SUPERSEDED' | 'WITHDRAWN';
 export type AdvisoryActionType = 'COURSE_CHANGE' | 'SPEED_CHANGE' | 'MAINTAIN_COURSE' | 'MONITOR' | 'UNKNOWN';
 export type AdvisoryUrgency = 'LOW' | 'MEDIUM' | 'HIGH' | 'IMMEDIATE';
 

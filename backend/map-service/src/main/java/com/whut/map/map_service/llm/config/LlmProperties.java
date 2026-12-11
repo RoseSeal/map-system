@@ -69,6 +69,11 @@ public class LlmProperties {
         private int encounterClearSeconds = 30;
         private int retryInitialSeconds = 30;
         private int retryMaxSeconds = 120;
+        // ADR-018: renewal / withdrawal and rule-based fallback, off by default.
+        private boolean renewalEnabled = false;
+        private int renewalLeadSeconds = 20;
+        private boolean fallbackEnabled = false;
+        private int fallbackValidSeconds = 150;
     }
 
     @Data

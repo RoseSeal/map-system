@@ -87,6 +87,14 @@ public class AdvisoryService implements AdvisoryTriggerPort {
         }
     }
 
+    /**
+     * ADR-018 §4.3: withdraw the current advisory when none of its affected targets
+     * remain in open encounters. Implementation arrives in Step 4.
+     */
+    @Override
+    public void onOpenEncountersChanged(Set<String> openTargetIds) {
+    }
+
     private void generate(AgentSnapshot snapshot, Consumer<Set<String>> onComplete) {
         Set<String> coveredTargets = Set.of();
         try {

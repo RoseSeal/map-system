@@ -12,4 +12,11 @@ public interface AdvisoryTriggerPort {
      * finishes. Pass published affected target IDs on success, or an empty set on failure.
      */
     void onAdvisoryTrigger(AgentSnapshot snapshot, Consumer<Set<String>> onComplete);
+
+    /**
+     * Called when open encounters change (ADR-018 §2.2 withdrawal notification).
+     * Default no-op keeps the interface functional for existing lambda implementors.
+     */
+    default void onOpenEncountersChanged(Set<String> openTargetIds) {
+    }
 }
