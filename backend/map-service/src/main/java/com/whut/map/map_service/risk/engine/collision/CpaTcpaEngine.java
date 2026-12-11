@@ -16,14 +16,16 @@ public class CpaTcpaEngine {
         // 1. 获取相关数据
         String targetId = targetShip.getId();
         // 获取经纬度
-        double[] ownXY = GeoUtils.toXY(ownShip.getLatitude(), ownShip.getLongitude());
-        double[] targetXY = GeoUtils.toXY(targetShip.getLatitude(), targetShip.getLongitude());
+        // 以本船为原点的局部平面坐标
+        double[] targetXY = GeoUtils.toLocalXY(
+                ownShip.getLatitude(), ownShip.getLongitude(),
+                targetShip.getLatitude(), targetShip.getLongitude());
         // 获取速度
         double[] ownV = GeoUtils.toVelocity(ownShip.getSog(), ownShip.getCog());
         double[] targetV = GeoUtils.toVelocity(targetShip.getSog(), targetShip.getCog());
         // 获取相对位置和速度
-        double dpx = targetXY[0] - ownXY[0];
-        double dpy = targetXY[1] - ownXY[1];
+        double dpx = targetXY[0];
+        double dpy = targetXY[1];
         double dvx = targetV[0] - ownV[0];
         double dvy = targetV[1] - ownV[1];
         // 2. 计算CPA和TCPA

@@ -38,11 +38,13 @@ public class DomainPenetrationCalculator {
             return null;
         }
 
-        double[] ownXY = GeoUtils.toXY(ownShip.getLatitude(), ownShip.getLongitude());
-        double[] targetXY = GeoUtils.toXY(targetShip.getLatitude(), targetShip.getLongitude());
+        // 以本船为原点的局部平面坐标
+        double[] targetXY = GeoUtils.toLocalXY(
+                ownShip.getLatitude(), ownShip.getLongitude(),
+                targetShip.getLatitude(), targetShip.getLongitude());
 
-        double dx = targetXY[0] - ownXY[0];
-        double dy = targetXY[1] - ownXY[1];
+        double dx = targetXY[0];
+        double dy = targetXY[1];
 
         double angleRad = Math.toRadians(heading);
         double sin = Math.sin(angleRad);

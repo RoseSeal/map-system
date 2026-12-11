@@ -9,11 +9,15 @@ public class GeoUtils {
         // 私有构造函数，防止外部实例化
     }
 
-    public static double[] toXY(double lat, double lon) {
-        // 1. 将经纬度转换为平面坐标（等距投影，误差小于0.5%）
-        double x = lon * Math.cos(Math.toRadians(lat)) * 111320.0;
-        double y = lat * 111320.0;
-        // 2. 返回转换后的坐标
+    /**
+     * 以参考点为原点的局部平面坐标（等距投影）：返回 {东向米, 北向米}。
+     * 经度差按参考点纬度的 cos 缩放，南北差不受经度影响。
+     * 原先的 toXY(lat, lon) 用各点自身纬度缩放绝对经度，两点纬度不同时东向坐标会混入
+     * lon·Δcos(lat) 项；在武汉（约 114°E、30.6°N）正北 1 km 的目标会被算成约 1.42 km、方位 315°。
+     */
+    public static double[] toLocalXY(double refLat, double refLon, double lat, double lon) {
+        double x = (lon - refLon) * Math.cos(Math.toRadians(refLat)) * 111320.0;
+        double y = (lat - refLat) * 111320.0;
         return new double[]{x, y};
     }
 
@@ -42,10 +46,10 @@ public class GeoUtils {
     }
 
     public static double distanceMetersByXY(double lat1, double lon1, double lat2, double lon2) {
-        double[] p1 = toXY(lat1, lon1);
-        double[] p2 = toXY(lat2, lon2);
-        double dx = p2[0] - p1[0];
-        double dy = p2[1] - p1[1];
+        // 以两点平均纬度为参考，与 trueBearing 一致，结果对交换两点对称
+        double meanLatRad = Math.toRadians((lat1 + lat2) / 2.0);
+        double dx = (lon2 - lon1) * Math.cos(meanLatRad) * 111320.0;
+        double dy = (lat2 - lat1) * 111320.0;
         return Math.sqrt(dx * dx + dy * dy);
     }
 
