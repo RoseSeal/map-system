@@ -2,6 +2,7 @@ package com.whut.map.map_service.risk.engine.collision;
 
 
 import com.whut.map.map_service.shared.domain.ShipStatus;
+import com.whut.map.map_service.shared.util.AisProtocolConstants;
 import com.whut.map.map_service.shared.util.GeoUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,14 @@ public class CpaTcpaEngine {
     public CpaTcpaResult calculate(ShipStatus ownShip, ShipStatus targetShip) {
         // 1. 获取相关数据
         String targetId = targetShip.getId();
+        double currentDist = GeoUtils.distanceMetersByXY(
+                ownShip.getLatitude(), ownShip.getLongitude(),
+                targetShip.getLatitude(), targetShip.getLongitude()
+        );
+        if (!AisProtocolConstants.isValidSog(ownShip.getSog())
+                || !AisProtocolConstants.isValidSog(targetShip.getSog())) {
+            return invalidCpa(targetId, currentDist);
+        }
         // 获取经纬度
         // 以本船为原点的局部平面坐标
         double[] targetXY = GeoUtils.toLocalXY(
@@ -29,23 +38,13 @@ public class CpaTcpaEngine {
         double dvx = targetV[0] - ownV[0];
         double dvy = targetV[1] - ownV[1];
         // 2. 计算CPA和TCPA
-        double currentDist = GeoUtils.distanceMetersByXY(
-                ownShip.getLatitude(), ownShip.getLongitude(),
-                targetShip.getLatitude(), targetShip.getLongitude()
-        );
         double cpa;
         double tcpa;
 
         double vel2 = dvx * dvx + dvy * dvy; // 相对速度的平方
         if (vel2 < MIN_RELATIVE_SPEED_MS) {
             // 相对速度接近零（平行航行或相对静止），TCPA无意义；cpaValid=false 通知下游跳过风险分类。
-            return CpaTcpaResult.builder()
-                    .targetMmsi(targetId)
-                    .cpaDistance(currentDist)
-                    .tcpaTime(0)
-                    .isApproaching(false)
-                    .cpaValid(false)
-                    .build();
+            return invalidCpa(targetId, currentDist);
         } else {
             tcpa = - (dpx * dvx + dpy * dvy) / vel2;
             if(tcpa <= 0) {
@@ -68,6 +67,16 @@ public class CpaTcpaEngine {
                 .cpaDistance(cpa)
                 .tcpaTime(tcpa)
                 .isApproaching(tcpa > 0)
+                .build();
+    }
+
+    private static CpaTcpaResult invalidCpa(String targetId, double currentDist) {
+        return CpaTcpaResult.builder()
+                .targetMmsi(targetId)
+                .cpaDistance(currentDist)
+                .tcpaTime(0)
+                .isApproaching(false)
+                .cpaValid(false)
                 .build();
     }
 }

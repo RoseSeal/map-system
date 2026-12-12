@@ -4,6 +4,8 @@ import com.whut.map.map_service.risk.config.EncounterProperties;
 import com.whut.map.map_service.shared.domain.ShipStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -186,14 +188,20 @@ class EncounterClassifierTest {
         assertEquals(EncounterType.UNDEFINED, classifier.classify(own, tgt).getEncounterType());
     }
 
-    @Test
-    void testInvalidSogFallsBackToGeometry() {
-        // SOG 不可用（102.3）时无法判断是否在接近，沿用几何判定
-        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).sog(102.3).build();
-        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(30.01).longitude(114.0).cog(0.0).sog(12.0).build();
+    @ParameterizedTest
+    @CsvSource({
+            "30.01, 102.3, 12.0",
+            "29.99, 12.0, 102.3"
+    })
+    void testUnavailableSogDoesNotConfirmOvertaking(double targetLatitude, double ownSog, double targetSog) {
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).sog(ownSog).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(targetLatitude).longitude(114.0)
+                .cog(0.0).sog(targetSog).build();
 
         EncounterClassificationResult result = classifier.classify(own, tgt);
-        assertEquals(EncounterType.OVERTAKING, result.getEncounterType());
-        assertTrue(result.isOwnShipOvertaking());
+
+        assertEquals(EncounterType.UNDEFINED, result.getEncounterType());
+        assertFalse(result.isOwnShipOvertaking());
+        assertEquals(OwnShipRole.UNKNOWN, new EncounterRoleResolver().resolve(result));
     }
 }

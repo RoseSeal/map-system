@@ -96,13 +96,13 @@ public class EncounterClassifier {
     /**
      * 追越要求后船“赶上”前船（COLREGS 第 13 条 coming up with；《内河避碰规则》第十一条“赶上”）：
      * 两船距离在缩小，接近速度（距离变化率取负）大于 overtakingMinClosingSpeedKn。
-     * 任一船 SOG 无效时无法判断，按原几何判定处理（返回 true）。
+     * 任一船 SOG 无效时无法确认追越，分类为 UNDEFINED。
      * 同向几何但距离不变或在增大时不构成追越；规则对此未规定让路关系，分类为 UNDEFINED。
      */
     private boolean isClosing(ShipStatus ownShip, ShipStatus targetShip) {
         if (!AisProtocolConstants.isValidSog(ownShip.getSog())
                 || !AisProtocolConstants.isValidSog(targetShip.getSog())) {
-            return true;
+            return false;
         }
         double[] rel = GeoUtils.toLocalXY(ownShip.getLatitude(), ownShip.getLongitude(),
                 targetShip.getLatitude(), targetShip.getLongitude());
