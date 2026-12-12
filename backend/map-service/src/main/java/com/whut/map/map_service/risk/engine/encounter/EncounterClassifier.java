@@ -60,18 +60,25 @@ public class EncounterClassifier {
         // 条件 1（几何）：目标在本船正后方 ±overtakingSternHalfAngleDeg
         // 条件 2（动力）：两船航向差 <= overtakingCourseDiffMaxDeg（大致同向）
         // 条件 2 排除"在船尾弧内但反向航行"的反向交叉场景
+        // 条件 3（赶上）：后船确实在接近前船，见 isClosing
         if (isWithinStern(relBearing, props.getOvertakingSternHalfAngleDeg())
                 && courseDiff <= props.getOvertakingCourseDiffMaxDeg()) {
+            if (!isClosing(ownShip, targetShip)) {
+                return build(targetShip.getId(), EncounterType.UNDEFINED, relBearing, courseDiff);
+            }
             return build(targetShip.getId(), EncounterType.OVERTAKING, relBearing, courseDiff);
         }
 
         // ── OVERTAKING（本船追越目标）────────────────────────────────────────
         // 对称条件：本船在目标船正后方 ±overtakingSternHalfAngleDeg（即从目标正横后大于 22.5° 赶上，
         // COLREGS 第 13 条(b)、《内河避碰规则》第十一条），且两船大致同向。
-        // 与上一分支一样只看几何，不校验本船是否更快。
+        // 与上一分支一样要求后船确实在接近前船（isClosing）。
         double relBearingOfOwnFromTarget = normalizeAngle360(bearingOwnToTarget + 180.0 - tgtCog);
         if (isWithinStern(relBearingOfOwnFromTarget, props.getOvertakingSternHalfAngleDeg())
                 && courseDiff <= props.getOvertakingCourseDiffMaxDeg()) {
+            if (!isClosing(ownShip, targetShip)) {
+                return build(targetShip.getId(), EncounterType.UNDEFINED, relBearing, courseDiff);
+            }
             return EncounterClassificationResult.builder()
                     .targetId(targetShip.getId())
                     .encounterType(EncounterType.OVERTAKING)
@@ -84,6 +91,30 @@ public class EncounterClassifier {
         // ── CROSSING ─────────────────────────────────────────────────────────
         // 兜底：几何上不满足对遇或追越条件的其余有效态势
         return build(targetShip.getId(), EncounterType.CROSSING, relBearing, courseDiff);
+    }
+
+    /**
+     * 追越要求后船“赶上”前船（COLREGS 第 13 条 coming up with；《内河避碰规则》第十一条“赶上”）：
+     * 两船距离在缩小，接近速度（距离变化率取负）大于 overtakingMinClosingSpeedKn。
+     * 任一船 SOG 无效时无法判断，按原几何判定处理（返回 true）。
+     * 同向几何但距离不变或在增大时不构成追越；规则对此未规定让路关系，分类为 UNDEFINED。
+     */
+    private boolean isClosing(ShipStatus ownShip, ShipStatus targetShip) {
+        if (!AisProtocolConstants.isValidSog(ownShip.getSog())
+                || !AisProtocolConstants.isValidSog(targetShip.getSog())) {
+            return true;
+        }
+        double[] rel = GeoUtils.toLocalXY(ownShip.getLatitude(), ownShip.getLongitude(),
+                targetShip.getLatitude(), targetShip.getLongitude());
+        double range = Math.hypot(rel[0], rel[1]);
+        if (range == 0.0) {
+            return true;
+        }
+        double[] vOwn = GeoUtils.toVelocity(ownShip.getSog(), ownShip.getCog());
+        double[] vTgt = GeoUtils.toVelocity(targetShip.getSog(), targetShip.getCog());
+        double rangeRateMs = (rel[0] * (vTgt[0] - vOwn[0]) + rel[1] * (vTgt[1] - vOwn[1])) / range;
+        double closingSpeedKn = -rangeRateMs / GeoUtils.METERS_PER_KNOT;
+        return closingSpeedKn > props.getOvertakingMinClosingSpeedKn();
     }
 
     // target 在本船船头 ±halfAngle 范围（relBearing ∈ [0, halfAngle] ∪ [360-halfAngle, 360)）
