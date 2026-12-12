@@ -13,6 +13,7 @@ import com.whut.map.map_service.llm.agent.tool.AgentToolNames;
 import com.whut.map.map_service.risk.engine.collision.CpaTcpaBatchCalculator;
 import com.whut.map.map_service.risk.engine.collision.CpaTcpaResult;
 import com.whut.map.map_service.shared.domain.ShipStatus;
+import com.whut.map.map_service.shared.util.AisProtocolConstants;
 import com.whut.map.map_service.shared.util.GeoUtils;
 import com.whut.map.map_service.tracking.store.TargetDerivedSnapshot;
 import org.springframework.stereotype.Component;
@@ -111,6 +112,10 @@ public class EvaluateManeuverTool implements AgentTool {
                         "COURSE_CHANGE magnitude absolute value must not exceed 180 degrees");
             }
         } else {
+            if (!AisProtocolConstants.isValidSog(ownShip.getSog())) {
+                return errorResult(call, "OWN_SHIP_SPEED_UNAVAILABLE",
+                        "A valid own-ship speed is required to evaluate a speed change");
+            }
             double sogAfter = ownShip.getSog() + magnitude;
             if (sogAfter < 0) {
                 return errorResult(call, "INVALID_ARGUMENT",
