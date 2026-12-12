@@ -205,9 +205,10 @@ class RuleBasedAdvisoryBuilderTest {
         var parsed = buildInland(inlandSnapshot(29.6,
                 inlandTarget("t1", RiskLevel.WARNING, EncounterType.HEAD_ON, 30.0, 209.6)));
 
-        assertThat(parsed.recommendedAction().getType()).isEqualTo(AdvisoryActionType.MAINTAIN_COURSE);
+        // 内河规则对被让路船不要求保向保速，卡片不应显示“保持航向”
+        assertThat(parsed.recommendedAction().getType()).isEqualTo(AdvisoryActionType.MONITOR);
         assertThat(parsed.recommendedAction().getDescription())
-                .contains("内河避碰规则").contains("第十条").contains("会船声号")
+                .contains("内河避碰规则").contains("第十条").contains("会船声号").contains("协助避让")
                 .doesNotContain("COLREGS").doesNotContain("向右转向");
         assertThat(parsed.evidenceItems()).anyMatch(e -> e.startsWith("[source: waterway]") && e.contains("对驶相遇"));
     }
@@ -257,6 +258,9 @@ class RuleBasedAdvisoryBuilderTest {
         all.add(inlandTarget("c", RiskLevel.WARNING, EncounterType.CROSSING, 120.0, 301.0));
         all.add(inlandTarget("d", RiskLevel.WARNING, EncounterType.CROSSING, 120.0, 29.6));
         all.add(inlandTarget("e", RiskLevel.WARNING, EncounterType.CROSSING, 120.0, 75.0));
+        LlmRiskTargetContext overtaking = inlandTarget("f", RiskLevel.WARNING, EncounterType.OVERTAKING, 209.6, 29.6);
+        overtaking.setOwnShipRole(OwnShipRole.STAND_ON);
+        all.add(overtaking);
 
         for (LlmRiskTargetContext primary : all) {
             AgentSnapshot snapshot = inlandSnapshot(29.6, primary);
@@ -270,6 +274,27 @@ class RuleBasedAdvisoryBuilderTest {
                 assertThat(text).as(text).doesNotContain("COLREGS");
             }
             assertThat(AdvisoryCogValidator.validate(snapshot, parsed).accepted()).as(primary.getTargetId()).isTrue();
+            // 内河规则下任何态势都不给出“保持航向”
+            assertThat(parsed.recommendedAction().getType()).as(primary.getTargetId())
+                    .isNotEqualTo(AdvisoryActionType.MAINTAIN_COURSE);
+        }
+    }
+
+    @Test
+    void inlandStandOnCasesUseMonitorAction() {
+        // 对驶中的下行船、被追越船、顺航道行驶遇横越船：均为被让路船，动作类型为 MONITOR
+        LlmRiskTargetContext overtaking = inlandTarget("f", RiskLevel.WARNING, EncounterType.OVERTAKING, 209.6, 29.6);
+        overtaking.setOwnShipRole(OwnShipRole.STAND_ON);
+        List<LlmRiskTargetContext> standOn = List.of(
+                inlandTarget("a", RiskLevel.WARNING, EncounterType.HEAD_ON, 30.0, 209.6),
+                overtaking,
+                inlandTarget("c", RiskLevel.WARNING, EncounterType.CROSSING, 120.0, 301.0));
+        for (LlmRiskTargetContext primary : standOn) {
+            var parsed = buildInland(inlandSnapshot(29.6, primary));
+            assertThat(parsed.recommendedAction().getType()).as(primary.getTargetId())
+                    .isEqualTo(AdvisoryActionType.MONITOR);
+            assertThat(parsed.recommendedAction().getDescription()).as(primary.getTargetId())
+                    .contains("协助避让").doesNotContain("保向保速");
         }
     }
 
