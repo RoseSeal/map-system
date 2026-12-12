@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EncounterClassifierTest {
@@ -62,9 +63,9 @@ class EncounterClassifierTest {
 
     @Test
     void testOvertaking() {
-        // 正追越: ownCOG=0, target at 180 (bearingOwnToTarget=180), targetCOG=0
-        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).build();
-        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(29.9).longitude(114.0).cog(0.0).build();
+        // 正追越: ownCOG=0, target at 180 (bearingOwnToTarget=180), targetCOG=0，目标更快、正在赶上
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).sog(8.0).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(29.9).longitude(114.0).cog(0.0).sog(12.0).build();
 
         EncounterClassificationResult result = classifier.classify(own, tgt);
         assertEquals(EncounterType.OVERTAKING, result.getEncounterType());
@@ -92,8 +93,8 @@ class EncounterClassifierTest {
     @Test
     void testOvertakingTargetIsNotOwnShipOvertaking() {
         // 目标从本船船尾赶上：本船是被追越船
-        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).build();
-        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(29.9).longitude(114.0).cog(0.0).build();
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).sog(8.0).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(29.9).longitude(114.0).cog(0.0).sog(12.0).build();
 
         EncounterClassificationResult result = classifier.classify(own, tgt);
         assertFalse(result.isOwnShipOvertaking());
@@ -104,8 +105,8 @@ class EncounterClassifierTest {
     void testOwnShipOvertakingTargetAhead() {
         // 本船从目标正后方赶上（目标在本船正前方、同向）：原先落入 CROSSING 并判为让路，
         // 现在应判为追越，本船为追越船（让路）
-        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).build();
-        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(30.01).longitude(114.0).cog(0.0).build();
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).sog(12.0).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(30.01).longitude(114.0).cog(0.0).sog(8.0).build();
 
         EncounterClassificationResult result = classifier.classify(own, tgt);
         assertEquals(EncounterType.OVERTAKING, result.getEncounterType());
@@ -118,13 +119,13 @@ class EncounterClassifierTest {
         // 场景 05 的几何：本船约 029.6° 下行，同向目标在本船右前方约 200 m，
         // 本船位于目标正横后大于 22.5° 的扇区内（目标船尾 ±67.5°）
         double cog = 29.6;
-        ShipStatus own = ShipStatus.builder().id("own").latitude(30.6).longitude(114.3).cog(cog).build();
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.6).longitude(114.3).cog(cog).sog(9.0).build();
         // 目标在本船真方位 cog+40°、约 300 m 处，航向与本船相同
         double bearing = Math.toRadians(cog + 40.0);
         double distM = 300.0;
         double lat2 = 30.6 + distM * Math.cos(bearing) / 111320.0;
         double lon2 = 114.3 + distM * Math.sin(bearing) / (111320.0 * Math.cos(Math.toRadians(30.6)));
-        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(lat2).longitude(lon2).cog(cog).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(lat2).longitude(lon2).cog(cog).sog(6.0).build();
 
         EncounterClassificationResult result = classifier.classify(own, tgt);
         assertEquals(EncounterType.OVERTAKING, result.getEncounterType());
@@ -140,5 +141,59 @@ class EncounterClassifierTest {
         EncounterClassificationResult result = classifier.classify(own, tgt);
         assertEquals(EncounterType.CROSSING, result.getEncounterType());
         assertFalse(result.isOwnShipOvertaking());
+    }
+
+    @Test
+    void testOwnShipBehindFasterTargetIsNotOvertaking() {
+        // 审核复现：本船 8 节，正前方同向目标 12 节，距离在增大，本船没有赶上目标
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).sog(8.0).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(30.01).longitude(114.0).cog(0.0).sog(12.0).build();
+
+        EncounterClassificationResult result = classifier.classify(own, tgt);
+        assertNotEquals(EncounterType.OVERTAKING, result.getEncounterType());
+        assertFalse(result.isOwnShipOvertaking());
+        assertNotEquals(OwnShipRole.GIVE_WAY, new EncounterRoleResolver().resolve(result));
+    }
+
+    @Test
+    void testEqualSpeedSameCourseIsNotOvertaking() {
+        // 同向同速：距离不变，未“赶上”，不构成追越，规则未规定让路关系
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).sog(10.0).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(30.01).longitude(114.0).cog(0.0).sog(10.0).build();
+
+        EncounterClassificationResult result = classifier.classify(own, tgt);
+        assertEquals(EncounterType.UNDEFINED, result.getEncounterType());
+        assertEquals(OwnShipRole.UNKNOWN, new EncounterRoleResolver().resolve(result));
+    }
+
+    @Test
+    void testSlowerTargetAsternIsNotOvertaking() {
+        // 目标在本船正后方、同向但更慢：距离在增大，目标没有追越本船
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).sog(12.0).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(29.99).longitude(114.0).cog(0.0).sog(8.0).build();
+
+        EncounterClassificationResult result = classifier.classify(own, tgt);
+        assertEquals(EncounterType.UNDEFINED, result.getEncounterType());
+        assertEquals(OwnShipRole.UNKNOWN, new EncounterRoleResolver().resolve(result));
+    }
+
+    @Test
+    void testClosingBelowThresholdIsNotOvertaking() {
+        // 接近速度 0.1 节，不大于默认阈值 0.2 节
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).sog(10.1).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(30.01).longitude(114.0).cog(0.0).sog(10.0).build();
+
+        assertEquals(EncounterType.UNDEFINED, classifier.classify(own, tgt).getEncounterType());
+    }
+
+    @Test
+    void testInvalidSogFallsBackToGeometry() {
+        // SOG 不可用（102.3）时无法判断是否在接近，沿用几何判定
+        ShipStatus own = ShipStatus.builder().id("own").latitude(30.0).longitude(114.0).cog(0.0).sog(102.3).build();
+        ShipStatus tgt = ShipStatus.builder().id("tgt").latitude(30.01).longitude(114.0).cog(0.0).sog(12.0).build();
+
+        EncounterClassificationResult result = classifier.classify(own, tgt);
+        assertEquals(EncounterType.OVERTAKING, result.getEncounterType());
+        assertTrue(result.isOwnShipOvertaking());
     }
 }

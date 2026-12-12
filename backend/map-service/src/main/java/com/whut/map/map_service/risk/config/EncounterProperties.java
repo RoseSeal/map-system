@@ -19,4 +19,6 @@ public class EncounterProperties {
     private double overtakingSternHalfAngleDeg = 67.5;
     /** 追越：两船航向差最大值（°），默认 112.5°（排除反向或大角度交叉）。 */
     private double overtakingCourseDiffMaxDeg  = 112.5;
+    /** 追越：后船接近前船的最小接近速度（节），默认 0.2；不大于此值不算“赶上”，不判为追越。暂定值。 */
+    private double overtakingMinClosingSpeedKn = 0.2;
 }
