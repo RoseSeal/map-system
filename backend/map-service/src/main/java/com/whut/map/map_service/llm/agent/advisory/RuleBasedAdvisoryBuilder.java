@@ -189,7 +189,11 @@ public final class RuleBasedAdvisoryBuilder {
         return Double.isFinite(lat) && Double.isFinite(lon) && !(lat == 0.0 && lon == 0.0);
     }
 
-    /** 内河版本的动作与文字，条文引用《内河避碰规则》，不出现 COLREGS。 */
+    /**
+     * 内河版本的动作与文字，条文引用《内河避碰规则》，不出现 COLREGS。
+     * 内河规则对被让路船没有“保向保速”的义务（第九条要求注意让路船行动并协助避让），
+     * 因此被让路船的动作类型用 MONITOR（前端显示“持续监控”），不用 MAINTAIN_COURSE（“保持航向”）。
+     */
     private static RecommendedAction inlandActionFor(InlandAssessment assessment, LlmRiskTargetContext primary) {
         RiskLevel level = effectiveLevel(primary);
         String id = primary.getTargetId();
@@ -204,7 +208,7 @@ public final class RuleBasedAdvisoryBuilder {
                             + "上行船应当避让下行船；会船舷侧按下行船的会船声号执行，并立即回答相应声号（第四十四条）。"
                             + "具体操纵由驾驶员判断。";
                 } else {
-                    type = AdvisoryActionType.MAINTAIN_COURSE;
+                    type = AdvisoryActionType.MONITOR;
                     description = "本船下行，与上行目标 " + id + " 对驶相遇，上行船应当避让本船（《内河避碰规则》第十条）。"
                             + "本船应在相距 1 千米以上时及早鸣放会船声号表明会船舷侧（第四十四条），"
                             + "并注意他船行动，按当时情况协助避让（第九条）。";
@@ -217,7 +221,7 @@ public final class RuleBasedAdvisoryBuilder {
                             + "追越前应鸣放追越声号并取得被追越船同意，追越中不得过于逼近、禁止拦阻其船头；"
                             + "狭窄、弯曲航段及桥梁水域禁止追越。具体操纵由驾驶员判断。";
                 } else {
-                    type = AdvisoryActionType.MAINTAIN_COURSE;
+                    type = AdvisoryActionType.MONITOR;
                     description = "目标 " + id + " 正在追越本船，追越船应当避让本船（《内河避碰规则》第十一条）。"
                             + "听到追越声号后条件许可时应当同意，并尽可能让出部分航道或减速；注意其动态，协助避让（第九条）。";
                 }
@@ -228,7 +232,7 @@ public final class RuleBasedAdvisoryBuilder {
                     description = "本船正在横越，目标 " + id + " 顺航道行驶。依据《内河避碰规则》第十二条，"
                             + "横越船应当避让顺航道行驶的船，不得在其前方突然、强行横越。具体操纵由驾驶员判断。";
                 } else {
-                    type = AdvisoryActionType.MAINTAIN_COURSE;
+                    type = AdvisoryActionType.MONITOR;
                     description = "目标 " + id + " 正在横越，本船顺航道行驶，横越船应当避让本船（《内河避碰规则》第十二条）。"
                             + "注意其动态，按当时情况协助避让（第九条）。";
                 }
@@ -241,7 +245,7 @@ public final class RuleBasedAdvisoryBuilder {
                     description = "本船与目标 " + id + " 均在横越，本船为让路船。依据《内河避碰规则》第十二条，"
                             + basis + "。应及早让清他船，不得在其前方强行横越。具体操纵由驾驶员判断。";
                 } else {
-                    type = AdvisoryActionType.MAINTAIN_COURSE;
+                    type = AdvisoryActionType.MONITOR;
                     description = "本船与目标 " + id + " 均在横越，目标为让路船。依据《内河避碰规则》第十二条，"
                             + basis + "。注意其动态，按当时情况协助避让（第九条）。";
                 }
