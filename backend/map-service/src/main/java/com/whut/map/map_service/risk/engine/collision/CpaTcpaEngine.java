@@ -20,8 +20,7 @@ public class CpaTcpaEngine {
                 ownShip.getLatitude(), ownShip.getLongitude(),
                 targetShip.getLatitude(), targetShip.getLongitude()
         );
-        if (!AisProtocolConstants.isValidSog(ownShip.getSog())
-                || !AisProtocolConstants.isValidSog(targetShip.getSog())) {
+        if (!hasUsableMotion(ownShip) || !hasUsableMotion(targetShip)) {
             return invalidCpa(targetId, currentDist);
         }
         // 获取经纬度
@@ -30,8 +29,8 @@ public class CpaTcpaEngine {
                 ownShip.getLatitude(), ownShip.getLongitude(),
                 targetShip.getLatitude(), targetShip.getLongitude());
         // 获取速度
-        double[] ownV = GeoUtils.toVelocity(ownShip.getSog(), ownShip.getCog());
-        double[] targetV = GeoUtils.toVelocity(targetShip.getSog(), targetShip.getCog());
+        double[] ownV = velocityOf(ownShip);
+        double[] targetV = velocityOf(targetShip);
         // 获取相对位置和速度
         double dpx = targetXY[0];
         double dpy = targetXY[1];
@@ -68,6 +67,25 @@ public class CpaTcpaEngine {
                 .tcpaTime(tcpa)
                 .isApproaching(tcpa > 0)
                 .build();
+    }
+
+    /**
+     * 速度矢量需要有效的 SOG 和 COG。SOG 为 0 时速度矢量与航向无关，
+     * 静止船常报 COG 不可用（360），此时仍按零速度参与计算，与 CvPredictionEngine 的约定一致。
+     */
+    private static boolean hasUsableMotion(ShipStatus ship) {
+        double sog = ship.getSog();
+        if (!AisProtocolConstants.isValidSog(sog)) {
+            return false;
+        }
+        return sog == 0.0 || AisProtocolConstants.isValidCog(ship.getCog());
+    }
+
+    private static double[] velocityOf(ShipStatus ship) {
+        if (ship.getSog() == 0.0) {
+            return new double[]{0.0, 0.0};
+        }
+        return GeoUtils.toVelocity(ship.getSog(), ship.getCog());
     }
 
     private static CpaTcpaResult invalidCpa(String targetId, double currentDist) {
