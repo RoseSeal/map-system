@@ -106,6 +106,25 @@ class TargetAssemblerTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void assembleTargetExposesRiskDeterminableFlag() {
+        TargetAssembler assembler = new TargetAssembler(new RiskVisualizationAssembler());
+        ShipStatus ownShip = ShipStatus.builder().id("own").build();
+        ShipStatus targetShip = ShipStatus.builder().id("target-1").sog(10.0).cog(360.0).longitude(120.0).latitude(30.0).build();
+        TargetRiskAssessment undeterminable = TargetRiskAssessment.builder()
+                .targetId("target-1").riskLevel("SAFE").riskDeterminable(false).build();
+
+        Map<String, Object> undeterminableMap = assembler.assembleTarget(ownShip, targetShip, null, undeterminable, null, null, null);
+        Map<String, Object> defaultMap = assembler.assembleTarget(ownShip, targetShip, null, null, null, null, null);
+
+        assertThat((Map<String, Object>) undeterminableMap.get("risk_assessment"))
+                .containsEntry("risk_level", "SAFE")
+                .containsEntry("risk_determinable", false);
+        assertThat((Map<String, Object>) defaultMap.get("risk_assessment"))
+                .containsEntry("risk_determinable", true);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void assembleTargetWithEncounterType() {
         RiskVisualizationAssembler riskVisualizationAssembler = new RiskVisualizationAssembler();
         TargetAssembler assembler = new TargetAssembler(riskVisualizationAssembler);

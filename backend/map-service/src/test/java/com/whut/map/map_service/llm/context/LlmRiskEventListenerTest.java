@@ -158,11 +158,51 @@ class LlmRiskEventListenerTest {
         assertThat(explanationCache.getText("target-1")).isNull();
     }
 
+    @Test
+    void activeExplanationIsKeptWhileRiskIsUndeterminable() {
+        RiskContextHolder holder = new RiskContextHolder();
+        RecordingLlmTriggerService triggerService = new RecordingLlmTriggerService();
+        ExplanationCache explanationCache = new ExplanationCache();
+        triggerService.explanationToSend = LlmExplanation.builder()
+                .source(LlmExplanation.SOURCE_LLM)
+                .provider("gemini")
+                .targetId("target-1")
+                .riskLevel("WARNING")
+                .text("Keep clear.")
+                .timestamp("2026-04-11T09:30:00Z")
+                .build();
+        LlmRiskEventListener listener = new LlmRiskEventListener(
+                new LlmRiskContextAssembler(new EncounterClassifier(new EncounterProperties())),
+                holder,
+                triggerService,
+                explanationCache,
+                new RecordingRiskStreamPublisher(),
+                new SceneRiskStateTracker(new LlmProperties(), null,
+                        new StaticListableBeanFactory().getBeanProvider(com.whut.map.map_service.llm.agent.trigger.AdvisoryTriggerPort.class))
+        );
+
+        listener.onRiskAssessmentCompleted(riskEvent(8L, true));
+        assertThat(explanationCache.getText("target-1")).isEqualTo("Keep clear.");
+
+        // 航速/航向数据缺失：等级为 SAFE 但不可判断，解释不应以 TARGET_SAFE 结束。
+        listener.onRiskAssessmentCompleted(riskEventWithRiskLevel(9L, false, "SAFE", false));
+        assertThat(explanationCache.getText("target-1")).isEqualTo("Keep clear.");
+
+        // 数据恢复且确认 SAFE 后照常结束。
+        listener.onRiskAssessmentCompleted(riskEventWithRiskLevel(10L, false, "SAFE", true));
+        assertThat(explanationCache.getText("target-1")).isNull();
+    }
+
     private RiskAssessmentCompletedEvent riskEvent(long version, boolean triggerExplanations) {
         return riskEventWithRiskLevel(version, triggerExplanations, "WARNING");
     }
 
     private RiskAssessmentCompletedEvent riskEventWithRiskLevel(long version, boolean triggerExplanations, String riskLevel) {
+        return riskEventWithRiskLevel(version, triggerExplanations, riskLevel, true);
+    }
+
+    private RiskAssessmentCompletedEvent riskEventWithRiskLevel(
+            long version, boolean triggerExplanations, String riskLevel, boolean riskDeterminable) {
         ShipStatus ownShip = ShipStatus.builder()
                 .id("own-1")
                 .role(ShipRole.OWN_SHIP)
@@ -198,6 +238,7 @@ class LlmRiskEventListenerTest {
                                 .tcpaSeconds(240.0)
                                 .approaching(true)
                                 .explanationText("Rule explanation")
+                                .riskDeterminable(riskDeterminable)
                                 .build()))
                         .build(),
                 "risk-1",

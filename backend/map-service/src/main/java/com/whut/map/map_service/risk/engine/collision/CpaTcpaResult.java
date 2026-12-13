@@ -19,5 +19,7 @@ public class CpaTcpaResult {
      */
     @Builder.Default
     private boolean cpaValid = true;
+    /** Why cpaValid is false; null when cpaValid is true. */
+    private CpaUnavailableReason unavailableReason;
 
 }

@@ -27,4 +27,7 @@ public class LlmRiskTargetContext {
     private EncounterType encounterType;
     /** 由 EncounterRoleResolver 判定的本船角色；旧快照可能为 null。 */
     private OwnShipRole ownShipRole;
+    /** False when motion data is unavailable and riskLevel (SAFE) does not mean the danger has cleared. */
+    @Builder.Default
+    private boolean riskDeterminable = true;
 }

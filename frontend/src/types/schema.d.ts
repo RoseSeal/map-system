@@ -112,6 +112,8 @@ export interface RiskAssessment {
   encounter_type?: EncounterType;
   risk_score?: number;
   risk_confidence?: number;
+  /** false: 航速/航向数据不可用，风险无法判断；risk_level 为占位的 SAFE。缺省按 true 处理。 */
+  risk_determinable?: boolean;
 }
 
 export interface TargetVector {

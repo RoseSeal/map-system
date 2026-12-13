@@ -114,6 +114,7 @@ public class GetTopRiskTargetsTool implements AgentTool {
                     .put("tcpa_sec", t.getTcpaSec());
             if (t.getRiskLevel() != null) item.put("risk_level", t.getRiskLevel().name());
             else item.putNull("risk_level");
+            item.put("risk_determinable", t.isRiskDeterminable());
             if (t.getRiskScore() != null) item.put("risk_score", t.getRiskScore());
             else item.putNull("risk_score");
             if (t.getCurrentDistanceNm() != null) item.put("current_distance_nm", t.getCurrentDistanceNm());

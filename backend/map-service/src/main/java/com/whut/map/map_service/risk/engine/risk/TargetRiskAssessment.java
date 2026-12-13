@@ -23,4 +23,12 @@ public class TargetRiskAssessment {
     
     private EncounterType encounterType;
     private Double domainPenetration;
+
+    /**
+     * False when the ship motion data needed for CPA/TCPA is unavailable, so the risk cannot be judged.
+     * riskLevel then stays SAFE for compatibility, but consumers must not read it as "danger cleared".
+     * If domain penetration alone raises the level above SAFE, the level is trusted and this stays true.
+     */
+    @Builder.Default
+    private boolean riskDeterminable = true;
 }

@@ -21,7 +21,7 @@ public class CpaTcpaEngine {
                 targetShip.getLatitude(), targetShip.getLongitude()
         );
         if (!hasUsableMotion(ownShip) || !hasUsableMotion(targetShip)) {
-            return invalidCpa(targetId, currentDist);
+            return invalidCpa(targetId, currentDist, CpaUnavailableReason.MOTION_DATA_UNAVAILABLE);
         }
         // 获取经纬度
         // 以本船为原点的局部平面坐标
@@ -43,7 +43,7 @@ public class CpaTcpaEngine {
         double vel2 = dvx * dvx + dvy * dvy; // 相对速度的平方
         if (vel2 < MIN_RELATIVE_SPEED_MS) {
             // 相对速度接近零（平行航行或相对静止），TCPA无意义；cpaValid=false 通知下游跳过风险分类。
-            return invalidCpa(targetId, currentDist);
+            return invalidCpa(targetId, currentDist, CpaUnavailableReason.NO_RELATIVE_MOTION);
         } else {
             tcpa = - (dpx * dvx + dpy * dvy) / vel2;
             if(tcpa <= 0) {
@@ -88,13 +88,14 @@ public class CpaTcpaEngine {
         return GeoUtils.toVelocity(ship.getSog(), ship.getCog());
     }
 
-    private static CpaTcpaResult invalidCpa(String targetId, double currentDist) {
+    private static CpaTcpaResult invalidCpa(String targetId, double currentDist, CpaUnavailableReason reason) {
         return CpaTcpaResult.builder()
                 .targetMmsi(targetId)
                 .cpaDistance(currentDist)
                 .tcpaTime(0)
                 .isApproaching(false)
                 .cpaValid(false)
+                .unavailableReason(reason)
                 .build();
     }
 }

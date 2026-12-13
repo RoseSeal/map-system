@@ -281,6 +281,7 @@ public class RiskContextFormatter {
                 .append("节, 航向: ")
                 .append(formatDecimal(target.getCourseDeg(), 1))
                 .append("°");
+        appendUndeterminableNote(builder, target);
         if (StringUtils.hasText(target.getRuleExplanation())) {
             builder.append(", 说明: ").append(target.getRuleExplanation());
         }
@@ -355,15 +356,24 @@ public class RiskContextFormatter {
                 .append("海里, TCPA ")
                 .append(formatDecimal(target.getTcpaSec(), 0))
                 .append("秒, ")
-                .append(target.isApproaching() ? "正在接近" : "未接近")
-                .append('\n');
+                .append(target.isApproaching() ? "正在接近" : "未接近");
+        appendUndeterminableNote(builder, target);
+        builder.append('\n');
+    }
+
+    private void appendUndeterminableNote(StringBuilder builder, LlmRiskTargetContext target) {
+        if (!target.isRiskDeterminable()) {
+            builder.append(", 注意: 航速或航向数据不可用，风险无法判断，不代表安全");
+        }
     }
 
     private boolean isVisibleTarget(LlmRiskTargetContext target) {
         if (target == null || !StringUtils.hasText(target.getTargetId()) || target.getRiskLevel() == null) {
             return false;
         }
-        return riskLevelOrder(target.getRiskLevel()) > riskLevelOrder(RiskLevel.SAFE);
+        // 风险无法判断的目标船（航速/航向数据缺失）同样展示，避免被当作 SAFE 隐藏
+        return riskLevelOrder(target.getRiskLevel()) > riskLevelOrder(RiskLevel.SAFE)
+                || !target.isRiskDeterminable();
     }
 
     private Comparator<LlmRiskTargetContext> targetComparator() {

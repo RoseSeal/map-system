@@ -14,7 +14,12 @@ import {
 } from '../../store';
 import { useThemeStore } from '../../store/useThemeStore';
 import type { DisplayConnectionState } from '../../types/connection';
-import { translateEncounterType } from '../../utils/riskDisplay';
+import {
+  isRiskUndeterminable,
+  translateEncounterType,
+  UNDETERMINABLE_RISK_COLOR,
+  UNDETERMINABLE_RISK_LABEL,
+} from '../../utils/riskDisplay';
 import { CpaArc } from './CpaArc';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -288,9 +293,11 @@ export function MergedLeftPanel() {
     ? STATUS_PADDING_BOTTOM_COMPACT
     : STATUS_PADDING_BOTTOM_FULL;
 
+  // 数据不足的目标排在 SAFE 之前
+  const sortScore = (ra: (typeof targets)[number]['risk_assessment']) =>
+    isRiskUndeterminable(ra) ? 1.5 : (LEVEL_SCORE[ra.risk_level] ?? 0);
   const sortedTargets = [...targets].sort((a, b) => {
-    const d = (LEVEL_SCORE[b.risk_assessment.risk_level] ?? 0)
-            - (LEVEL_SCORE[a.risk_assessment.risk_level] ?? 0);
+    const d = sortScore(b.risk_assessment) - sortScore(a.risk_assessment);
     return d !== 0 ? d : (b.risk_assessment.risk_score ?? 0) - (a.risk_assessment.risk_score ?? 0);
   });
   const counts = targets.reduce<Record<string, number>>((acc, t) => {
@@ -637,7 +644,10 @@ export function MergedLeftPanel() {
             const isSelected     = selectedTargetIds.includes(target.id);
             const hasExplanation = Boolean(explanationsByTargetId[target.id]);
             const lowConfidence  = risk_confidence !== undefined && risk_confidence < 0.5;
-            const color          = RISK_COLORS[risk_level] ?? RISK_COLORS.SAFE;
+            const undeterminable = isRiskUndeterminable(target.risk_assessment);
+            const color          = undeterminable
+              ? UNDETERMINABLE_RISK_COLOR
+              : RISK_COLORS[risk_level] ?? RISK_COLORS.SAFE;
             const encounterLabel = translateEncounterType(encounter_type);
 
             return (
@@ -690,7 +700,7 @@ export function MergedLeftPanel() {
                         className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold tracking-wide"
                         style={{ color, background: `color-mix(in oklch, ${color} 14%, transparent)` }}
                       >
-                        {RISK_LABELS[risk_level] ?? risk_level}
+                        {undeterminable ? UNDETERMINABLE_RISK_LABEL : RISK_LABELS[risk_level] ?? risk_level}
                       </span>
                     </div>
 

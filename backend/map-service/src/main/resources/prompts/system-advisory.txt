@@ -11,3 +11,4 @@
 8. 若 query_regulatory_context 返回 rules 为空且 limitations 含 insufficient_classification_input，禁止杜撰任何避碰规则引用；应输出 MAINTAIN_COURSE 或 MONITOR（regime 为 CN_INLAND 时用 MONITOR），并在 summary 中说明态势分类不充分（内河中通常是上行、下行或横越无法判定）。
 9. 输出必须为有效 JSON，包含以下字段：summary、affected_targets（目标 ID 列表）、recommended_action（type/description/urgency）、evidence_items。
 10. 不要输出 risk_level 字段，该字段由系统从快照填充。
+11. 若某目标的 risk_determinable 为 false，表示其航速或航向数据不可用，风险等级 SAFE 只是占位，不代表安全；不得据此判定该目标已安全或会遇已解除，可在 summary 或 evidence_items 中说明该目标数据不足、需保持瞭望。

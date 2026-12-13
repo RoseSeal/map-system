@@ -6,6 +6,7 @@ import com.whut.map.map_service.chart.service.SafetyContourStateHolder;
 import com.whut.map.map_service.risk.config.RiskAssessmentProperties;
 import com.whut.map.map_service.risk.config.RiskScoringProperties;
 import com.whut.map.map_service.risk.engine.collision.CpaTcpaResult;
+import com.whut.map.map_service.risk.engine.collision.CpaUnavailableReason;
 import com.whut.map.map_service.risk.engine.encounter.EncounterClassificationResult;
 import com.whut.map.map_service.risk.engine.encounter.EncounterType;
 import com.whut.map.map_service.risk.engine.safety.ShipDomainResult;
@@ -211,8 +212,9 @@ public class RiskAssessmentEngine {
         boolean approaching = false;
 
         if (!cpaResult.isCpaValid()) {
-            // Relative motion is too small to determine convergence (parallel / stationary ships).
-            // No approaching trend → riskLevel stays SAFE regardless of current separation.
+            // NO_RELATIVE_MOTION: no approaching trend → SAFE regardless of current separation.
+            // MOTION_DATA_UNAVAILABLE: risk cannot be judged; level stays SAFE for compatibility and
+            // riskDeterminable=false tells consumers not to treat it as a cleared encounter.
             // riskScore still captures proximity via dcpaScore (tcpaScore = 0 by default above).
             riskLevel = RiskConstants.SAFE;
         } else {
@@ -330,6 +332,9 @@ public class RiskAssessmentEngine {
                 .riskConfidence(riskConfidence)
                 .encounterType(encounterType)
                 .domainPenetration(penetration)
+                // 数据缺失时只有 SAFE 是“没法判断”的结果；船域侵入已把等级抬高时，等级本身可信。
+                .riskDeterminable(cpaResult.getUnavailableReason() != CpaUnavailableReason.MOTION_DATA_UNAVAILABLE
+                        || !RiskConstants.SAFE.equals(riskLevel))
                 .build();
     }
 

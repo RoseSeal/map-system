@@ -37,6 +37,17 @@ class LlmRiskContextDeepCopierTest {
     }
 
     @Test
+    void riskDeterminableIsCopied() {
+        LlmRiskContext source = LlmRiskContext.builder()
+                .ownShip(LlmRiskOwnShipContext.builder().id("own").sog(10.0).cog(90.0).build())
+                .targets(List.of(LlmRiskTargetContext.builder()
+                        .targetId("t1").riskLevel(RiskLevel.SAFE).riskDeterminable(false).build()))
+                .build();
+
+        assertThat(copier.copy(source).getTargets().get(0).isRiskDeterminable()).isFalse();
+    }
+
+    @Test
     void modifyingCopiedOwnShipDoesNotAffectSource() {
         LlmRiskOwnShipContext ownShip = LlmRiskOwnShipContext.builder()
                 .id("own")

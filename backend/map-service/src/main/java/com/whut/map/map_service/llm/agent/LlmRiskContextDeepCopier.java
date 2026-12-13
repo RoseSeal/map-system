@@ -73,6 +73,7 @@ public class LlmRiskContextDeepCopier {
                 .ruleExplanation(source.getRuleExplanation())
                 .encounterType(source.getEncounterType())
                 .ownShipRole(source.getOwnShipRole())
+                .riskDeterminable(source.isRiskDeterminable())
                 .build();
     }
 }

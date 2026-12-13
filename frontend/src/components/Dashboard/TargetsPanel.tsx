@@ -6,7 +6,12 @@ import {
   useRiskStore,
 } from '../../store';
 import { useThemeStore } from '../../store/useThemeStore';
-import { translateEncounterType } from '../../utils/riskDisplay';
+import {
+  isRiskUndeterminable,
+  translateEncounterType,
+  UNDETERMINABLE_RISK_COLOR,
+  UNDETERMINABLE_RISK_LABEL,
+} from '../../utils/riskDisplay';
 import { CpaArc } from './CpaArc';
 
 const riskColors: Record<string, string> = {
@@ -42,9 +47,13 @@ export function TargetsPanel() {
     return null;
   }
 
+  // 数据不足的目标排在 SAFE 之前，避免被淹没在安全目标里
+  const sortScore = (assessment: (typeof targets)[number]['risk_assessment']) => (
+    isRiskUndeterminable(assessment) ? 1.5 : (levelScore[assessment.risk_level] ?? 0)
+  );
+
   const sortedTargets = [...targets].sort((a, b) => {
-    const levelDiff = (levelScore[b.risk_assessment.risk_level] ?? 0)
-      - (levelScore[a.risk_assessment.risk_level] ?? 0);
+    const levelDiff = sortScore(b.risk_assessment) - sortScore(a.risk_assessment);
 
     if (levelDiff !== 0) {
       return levelDiff;
@@ -123,7 +132,10 @@ export function TargetsPanel() {
           const isSelected = selectedTargetIds.includes(target.id);
           const hasExplanation = Boolean(explanationsByTargetId[target.id]);
           const lowConfidence = riskConfidence !== undefined && riskConfidence < 0.5;
-          const color = riskColors[riskLevel] ?? riskColors.SAFE;
+          const undeterminable = isRiskUndeterminable(target.risk_assessment);
+          const color = undeterminable
+            ? UNDETERMINABLE_RISK_COLOR
+            : riskColors[riskLevel] ?? riskColors.SAFE;
           const encounterLabel = translateEncounterType(encounterType);
 
           return (
@@ -189,7 +201,7 @@ export function TargetsPanel() {
                         background: `color-mix(in oklch, ${color} 14%, transparent)`,
                       }}
                     >
-                      {riskLabels[riskLevel] ?? riskLevel}
+                      {undeterminable ? UNDETERMINABLE_RISK_LABEL : riskLabels[riskLevel] ?? riskLevel}
                     </span>
                   </div>
 

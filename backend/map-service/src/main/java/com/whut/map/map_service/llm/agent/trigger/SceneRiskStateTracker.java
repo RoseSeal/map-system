@@ -167,6 +167,10 @@ public class SceneRiskStateTracker {
                 state.dangerous = true;
                 state.safeSince = null;
                 state.currentLevel = levelOf(target);
+            } else if (state != null && !target.isRiskDeterminable()) {
+                // 航速/航向数据缺失时风险无法判断：保持会遇原状态，不开始清除计时，
+                // 也不因此关闭会遇或撤回已有建议。数据恢复后再按实际风险处理。
+                continue;
             } else if (state != null) {
                 state.dangerous = false;
                 if (state.safeSince == null) {

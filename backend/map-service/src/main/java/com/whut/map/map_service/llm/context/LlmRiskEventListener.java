@@ -105,10 +105,11 @@ public class LlmRiskEventListener {
             return Set.of();
         }
         return context.getTargets().stream()
+                // 风险无法判断的目标船（航速/航向数据缺失）也算在内，避免其已有解释被当作 TARGET_SAFE 结束
                 .filter(target -> target != null
-                        && target.getRiskLevel() != null
-                        && target.getRiskLevel() != RiskLevel.SAFE
-                        && StringUtils.hasText(target.getTargetId()))
+                        && StringUtils.hasText(target.getTargetId())
+                        && (!target.isRiskDeterminable()
+                        || (target.getRiskLevel() != null && target.getRiskLevel() != RiskLevel.SAFE)))
                 .map(target -> target.getTargetId())
                 .collect(Collectors.toSet());
     }

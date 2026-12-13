@@ -353,6 +353,28 @@ class RiskContextFormatterTest {
         assertThat(summary).contains("（流场偏移较强）");
     }
 
+    @Test
+    void formatSummaryShowsUndeterminableTargetWithDataNote() {
+        RiskContextFormatter formatter = new RiskContextFormatter(new LlmProperties());
+        LlmRiskTargetContext undeterminable = target("nodata-1", RiskLevel.SAFE, 0.5, 0.5, 0, false);
+        undeterminable.setRiskDeterminable(false);
+        LlmRiskContext context = LlmRiskContext.builder()
+                .ownShip(LlmRiskOwnShipContext.builder().id("own-1").build())
+                .targets(List.of(
+                        target("safe-1", RiskLevel.SAFE, 3.0, 2.5, 500, false),
+                        undeterminable))
+                .build();
+
+        String summary = formatter.formatSummary(context, Instant.parse("2026-04-09T10:00:00Z"));
+
+        assertThat(summary)
+                .contains("目标船 nodata-1: 风险等级 SAFE")
+                .contains("风险无法判断，不代表安全")
+                .doesNotContain("safe-1")
+                .doesNotContain("全部目标船风险等级均为 SAFE")
+                .contains("共追踪 2 艘目标船，展示 1 艘，未展示 1 艘。");
+    }
+
     private LlmRiskTargetContext target(
             String targetId,
             RiskLevel riskLevel,

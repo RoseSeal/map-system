@@ -95,6 +95,7 @@ public class GetTargetDetailTool implements AgentTool {
                 .put("tcpa_sec", t.getTcpaSec());
         if (t.getRiskLevel() != null) node.put("risk_level", t.getRiskLevel().name());
         else node.putNull("risk_level");
+        node.put("risk_determinable", t.isRiskDeterminable());
         if (t.getRiskScore() != null) node.put("risk_score", t.getRiskScore());
         else node.putNull("risk_score");
         if (t.getCurrentDistanceNm() != null) node.put("current_distance_nm", t.getCurrentDistanceNm());
@@ -132,7 +133,9 @@ public class GetTargetDetailTool implements AgentTool {
                 .put("cpa_distance_nm", GeoUtils.metersToNm(cpa.getCpaDistance()))
                 .put("tcpa_sec", cpa.getTcpaTime())
                 .put("approaching", cpa.isApproaching())
-                .put("cpa_valid", cpa.isCpaValid());
+                .put("cpa_valid", cpa.isCpaValid())
+                .put("cpa_unavailable_reason",
+                        cpa.getUnavailableReason() == null ? null : cpa.getUnavailableReason().name());
     }
 
     private void buildPredictedCpaNode(ObjectNode parent, PredictedCpaTcpaResult predictedCpa) {
@@ -159,6 +162,7 @@ public class GetTargetDetailTool implements AgentTool {
         if (risk == null) { parent.putNull("risk_assessment"); return; }
         ObjectNode node = parent.putObject("risk_assessment")
                 .put("risk_level", risk.getRiskLevel())
+                .put("risk_determinable", risk.isRiskDeterminable())
                 .put("risk_score", risk.getRiskScore())
                 .put("risk_confidence", risk.getRiskConfidence())
                 .put("explanation_source", risk.getExplanationSource())

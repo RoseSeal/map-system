@@ -166,6 +166,34 @@ describe('useRiskStore', () => {
     expect(state.targets.find((target) => target.id === 'TGT-ALARM')?.risk_assessment.risk_level).toBe('SAFE');
   });
 
+  it('keeps explanation while a target risk is undeterminable (data missing)', () => {
+    const store = useRiskStore.getState();
+
+    store.setRiskUpdate(riskUpdateFixture);
+    store.upsertExplanation(explanationForAlarmFixture);
+
+    store.setRiskUpdate({
+      ...riskUpdateFixture,
+      event_id: 'risk-event-nodata',
+      risk_object_id: 'risk-object-nodata',
+      targets: riskUpdateFixture.targets.map((target) => (
+        target.id === 'TGT-ALARM'
+          ? {
+            ...target,
+            risk_assessment: {
+              ...target.risk_assessment,
+              risk_level: 'SAFE',
+              risk_determinable: false,
+            },
+          }
+          : target
+      )),
+    });
+
+    const state = useRiskStore.getState();
+    expect(Object.keys(state.explanationsByTargetId)).toContain('TGT-ALARM');
+  });
+
   it('only upserts explanations for existing targets', () => {
     const store = useRiskStore.getState();
 
