@@ -36,7 +36,7 @@ import {
   generateLinearTrajectory,
 } from '../../utils';
 import { useMapSettingsStore } from '../../store/useMapSettingsStore';
-import { buildTargetIconData, targetTrajectoryColor } from './targetLayerStyle';
+import { buildTargetIconData, targetIconDescriptor, targetTrajectoryColor } from './targetLayerStyle';
 import {
   selectActiveNoticeAlerts,
   selectAtonCollection,
@@ -615,12 +615,7 @@ export function MapContainer() {
           id: 'targets',
           data: buildTargetIconData(allTargets),
           getPosition: (d) => [d.position[0], d.position[1], NAVIGATION_PLANE_Z],
-          getIcon: () => ({
-            url: TARGET_ICON,
-            width: 48,
-            height: 48,
-            anchorY: 24,
-          }),
+          getIcon: () => targetIconDescriptor(TARGET_ICON),
           getSize: VISUALIZATION.VESSEL_ICON_SIZE * 0.8,
           getAngle: (d) => -d.heading,
           getColor: (d) => d.color,

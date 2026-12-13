@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COLORS_RGB } from '../../config/constants';
 import { riskUpdateFixture } from '../../test/fixtures';
 import type { RiskTarget } from '../../types/schema';
-import { buildTargetIconData, targetTrajectoryColor } from './targetLayerStyle';
+import { buildTargetIconData, targetIconDescriptor, targetTrajectoryColor } from './targetLayerStyle';
 
 function withAssessment(target: RiskTarget, patch: Partial<RiskTarget['risk_assessment']>): RiskTarget {
   return { ...target, risk_assessment: { ...target.risk_assessment, ...patch } };
@@ -10,6 +10,10 @@ function withAssessment(target: RiskTarget, patch: Partial<RiskTarget['risk_asse
 
 describe('target map layer colors', () => {
   const base = riskUpdateFixture.targets[0];
+
+  it('uses the SVG as a mask so deck.gl applies the target risk color', () => {
+    expect(targetIconDescriptor('ship.svg')).toMatchObject({ url: 'ship.svg', mask: true });
+  });
 
   it('paints an undeterminable target icon grey, not SAFE green', () => {
     const [icon] = buildTargetIconData([

@@ -22,3 +22,7 @@ export function buildTargetIconData(targets: readonly RiskTarget[]): TargetIconD
 export function targetTrajectoryColor(target: Pick<RiskTarget, 'risk_assessment'>): RGBColor {
   return getTargetRiskColor(target.risk_assessment);
 }
+
+export function targetIconDescriptor(url: string) {
+  return { url, width: 48, height: 48, anchorY: 24, mask: true };
+}
