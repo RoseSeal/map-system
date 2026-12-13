@@ -367,12 +367,79 @@ class RiskContextFormatterTest {
 
         String summary = formatter.formatSummary(context, Instant.parse("2026-04-09T10:00:00Z"));
 
+        String nodataLine = summary.lines()
+                .filter(line -> line.contains("nodata-1"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(nodataLine)
+                .startsWith("目标船 nodata-1: 风险无法判断")
+                .contains("不代表安全")
+                .contains("现距 0.50海里")
+                .doesNotContain("风险等级")
+                .doesNotContain("SAFE")
+                .doesNotContain("TCPA 0")
+                .doesNotContain("DCPA 0")
+                .doesNotContain("秒")
+                .doesNotContain("未接近")
+                .doesNotContain("正在接近");
         assertThat(summary)
-                .contains("目标船 nodata-1: 风险等级 SAFE")
-                .contains("风险无法判断，不代表安全")
                 .doesNotContain("safe-1")
                 .doesNotContain("全部目标船风险等级均为 SAFE")
                 .contains("共追踪 2 艘目标船，展示 1 艘，未展示 1 艘。");
+    }
+
+    @Test
+    void formatSelectedTargetsOmitsMotionNumbersForUndeterminableTarget() {
+        RiskContextFormatter formatter = new RiskContextFormatter(new LlmProperties());
+        LlmRiskTargetContext undeterminable = target("nodata-2", RiskLevel.SAFE, 0.8, 0.8, 0, false);
+        undeterminable.setRiskDeterminable(false);
+        LlmRiskContext context = LlmRiskContext.builder()
+                .ownShip(LlmRiskOwnShipContext.builder().id("own-1").build())
+                .targets(List.of(undeterminable))
+                .build();
+
+        String text = formatter.formatSelectedTargets(
+                context, List.of("nodata-2"), Instant.parse("2026-04-09T10:00:00Z"));
+
+        String nodataLine = text.lines()
+                .filter(line -> line.contains("nodata-2"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(nodataLine)
+                .startsWith("目标船 nodata-2: 风险无法判断")
+                .contains("现距 0.80海里")
+                .doesNotContain("风险等级")
+                .doesNotContain("秒")
+                .doesNotContain("未接近")
+                .doesNotContain("正在接近")
+                .doesNotContain("节")
+                .contains("位置:");
+    }
+
+    @Test
+    void formatResolvedExplanationsOmitsMotionNumbersForUndeterminableCurrentTarget() {
+        RiskContextFormatter formatter = new RiskContextFormatter(new LlmProperties());
+        LlmRiskTargetContext undeterminable = target("nodata-3", RiskLevel.SAFE, 1.2, 1.2, 0, false);
+        undeterminable.setRiskDeterminable(false);
+        LlmRiskContext context = LlmRiskContext.builder()
+                .ownShip(LlmRiskOwnShipContext.builder().id("own-1").build())
+                .targets(List.of(undeterminable))
+                .build();
+
+        String text = formatter.formatResolvedExplanations(
+                context,
+                new ExplanationCache(),
+                List.of(new com.whut.map.map_service.llm.service.SelectedExplanationRef("nodata-3", "e-old")));
+
+        String stateLine = text.lines()
+                .filter(line -> line.startsWith("目标当前状态"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(stateLine)
+                .contains("风险无法判断")
+                .contains("现距 1.20海里")
+                .doesNotContain("风险等级")
+                .doesNotContain("秒");
     }
 
     private LlmRiskTargetContext target(

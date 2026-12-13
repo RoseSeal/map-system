@@ -11,6 +11,7 @@ import com.whut.map.map_service.llm.agent.tool.AgentTool;
 import com.whut.map.map_service.llm.agent.tool.AgentToolNames;
 import com.whut.map.map_service.llm.dto.LlmRiskTargetContext;
 import com.whut.map.map_service.risk.engine.collision.CpaTcpaResult;
+import com.whut.map.map_service.risk.engine.collision.CpaUnavailableReason;
 import com.whut.map.map_service.risk.engine.collision.PredictedCpaTcpaResult;
 import com.whut.map.map_service.risk.engine.encounter.EncounterClassificationResult;
 import com.whut.map.map_service.risk.engine.risk.TargetRiskAssessment;
@@ -86,14 +87,20 @@ public class GetTargetDetailTool implements AgentTool {
         }
         ObjectNode node = payload.putObject("target")
                 .put("target_id", t.getTargetId())
-                .put("approaching", t.isApproaching())
                 .put("longitude", t.getLongitude())
                 .put("latitude", t.getLatitude())
                 .put("speed_kn", t.getSpeedKn())
-                .put("course_deg", t.getCourseDeg())
-                .put("dcpa_nm", t.getDcpaNm())
-                .put("tcpa_sec", t.getTcpaSec());
-        if (t.getRiskLevel() != null) node.put("risk_level", t.getRiskLevel().name());
+                .put("course_deg", t.getCourseDeg());
+        if (t.isRiskDeterminable()) {
+            node.put("approaching", t.isApproaching())
+                    .put("dcpa_nm", t.getDcpaNm())
+                    .put("tcpa_sec", t.getTcpaSec());
+        } else {
+            // 航速/航向数据缺失：CPA/TCPA 未计算，不给占位数值，避免与“无法判断”矛盾
+            node.putNull("approaching").putNull("dcpa_nm").putNull("tcpa_sec");
+        }
+        // 风险无法判断时 SAFE 只是占位，不交给模型
+        if (t.getRiskLevel() != null && t.isRiskDeterminable()) node.put("risk_level", t.getRiskLevel().name());
         else node.putNull("risk_level");
         node.put("risk_determinable", t.isRiskDeterminable());
         if (t.getRiskScore() != null) node.put("risk_score", t.getRiskScore());
@@ -129,11 +136,15 @@ public class GetTargetDetailTool implements AgentTool {
 
     private void buildCpaNode(ObjectNode parent, CpaTcpaResult cpa) {
         if (cpa == null) { parent.putNull("cpa"); return; }
-        parent.putObject("cpa")
-                .put("cpa_distance_nm", GeoUtils.metersToNm(cpa.getCpaDistance()))
-                .put("tcpa_sec", cpa.getTcpaTime())
-                .put("approaching", cpa.isApproaching())
-                .put("cpa_valid", cpa.isCpaValid())
+        ObjectNode cpaNode = parent.putObject("cpa");
+        if (cpa.getUnavailableReason() == CpaUnavailableReason.MOTION_DATA_UNAVAILABLE) {
+            cpaNode.putNull("cpa_distance_nm").putNull("tcpa_sec").putNull("approaching");
+        } else {
+            cpaNode.put("cpa_distance_nm", GeoUtils.metersToNm(cpa.getCpaDistance()))
+                    .put("tcpa_sec", cpa.getTcpaTime())
+                    .put("approaching", cpa.isApproaching());
+        }
+        cpaNode.put("cpa_valid", cpa.isCpaValid())
                 .put("cpa_unavailable_reason",
                         cpa.getUnavailableReason() == null ? null : cpa.getUnavailableReason().name());
     }
@@ -161,7 +172,7 @@ public class GetTargetDetailTool implements AgentTool {
     private void buildRiskAssessmentNode(ObjectNode parent, TargetRiskAssessment risk) {
         if (risk == null) { parent.putNull("risk_assessment"); return; }
         ObjectNode node = parent.putObject("risk_assessment")
-                .put("risk_level", risk.getRiskLevel())
+                .put("risk_level", risk.isRiskDeterminable() ? risk.getRiskLevel() : null)
                 .put("risk_determinable", risk.isRiskDeterminable())
                 .put("risk_score", risk.getRiskScore())
                 .put("risk_confidence", risk.getRiskConfidence())

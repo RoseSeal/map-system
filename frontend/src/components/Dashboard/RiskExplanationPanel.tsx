@@ -47,7 +47,7 @@ import {
 } from '../../utils/safetyContour';
 import type { AiCenterChatMessage } from '../../types/aiCenter';
 import type { RiskLevel, RiskTarget, StoredExplanation } from '../../types/schema';
-import { translateEncounterType } from '../../utils/riskDisplay';
+import { isRiskUndeterminable, translateEncounterType } from '../../utils/riskDisplay';
 import { useVoiceCapture } from '../../hooks/useVoiceCapture';
 import { speechService } from '../../services/speechService';
 import { getSafetyContour, resetSafetyContour, updateSafetyContour } from '../../services/s57Service';
@@ -445,9 +445,14 @@ export function RiskExplanationPanel() {
     selectedTargetIds
       .map((id) => {
         const target = targets.find((item) => item.id === id);
-        return target ? { id: target.id, riskLevel: target.risk_assessment.risk_level } : null;
+        if (!target) return null;
+        // 数据不足时不用 SAFE 的绿色，芯片取默认灰色
+        const riskLevel: string = isRiskUndeterminable(target.risk_assessment)
+          ? 'UNDETERMINABLE'
+          : target.risk_assessment.risk_level;
+        return { id: target.id, riskLevel };
       })
-      .filter((item): item is { id: string; riskLevel: RiskLevel } => item !== null)
+      .filter((item): item is { id: string; riskLevel: string } => item !== null)
   ), [selectedTargetIds, targets]);
 
   const handleSendChat = () => {

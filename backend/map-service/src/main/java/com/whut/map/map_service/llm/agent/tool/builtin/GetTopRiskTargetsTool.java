@@ -108,11 +108,17 @@ public class GetTopRiskTargetsTool implements AgentTool {
         ArrayNode items = payload.putArray("items");
         for (LlmRiskTargetContext t : filtered) {
             ObjectNode item = items.addObject()
-                    .put("target_id", t.getTargetId())
-                    .put("approaching", t.isApproaching())
-                    .put("dcpa_nm", t.getDcpaNm())
-                    .put("tcpa_sec", t.getTcpaSec());
-            if (t.getRiskLevel() != null) item.put("risk_level", t.getRiskLevel().name());
+                    .put("target_id", t.getTargetId());
+            if (t.isRiskDeterminable()) {
+                item.put("approaching", t.isApproaching())
+                        .put("dcpa_nm", t.getDcpaNm())
+                        .put("tcpa_sec", t.getTcpaSec());
+            } else {
+                // 航速/航向数据缺失：CPA/TCPA 未计算，不给占位数值，避免与“无法判断”矛盾
+                item.putNull("approaching").putNull("dcpa_nm").putNull("tcpa_sec");
+            }
+            // 风险无法判断时 SAFE 只是占位，不交给模型
+            if (t.getRiskLevel() != null && t.isRiskDeterminable()) item.put("risk_level", t.getRiskLevel().name());
             else item.putNull("risk_level");
             item.put("risk_determinable", t.isRiskDeterminable());
             if (t.getRiskScore() != null) item.put("risk_score", t.getRiskScore());

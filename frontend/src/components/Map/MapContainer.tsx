@@ -36,6 +36,7 @@ import {
   generateLinearTrajectory,
 } from '../../utils';
 import { useMapSettingsStore } from '../../store/useMapSettingsStore';
+import { buildTargetIconData, targetTrajectoryColor } from './targetLayerStyle';
 import {
   selectActiveNoticeAlerts,
   selectAtonCollection,
@@ -472,7 +473,7 @@ export function MapContainer() {
         ...traj.points.map((p): LonLat => [p.lon, p.lat]),
       ];
       
-      const color = getRiskColor(target.risk_assessment.risk_level);
+      const color = targetTrajectoryColor(target);
       const targetColor = (a: number): RGBAColor => [...color, a];
 
       layers.push(new PathLayer({
@@ -612,12 +613,7 @@ export function MapContainer() {
       layers.push(
         new IconLayer({
           id: 'targets',
-          data: allTargets.map((target) => ({
-            position: [target.position.lon, target.position.lat] as LonLat,
-            heading: target.vector.course_deg,
-            riskLevel: target.risk_assessment.risk_level,
-            id: target.id,
-          })),
+          data: buildTargetIconData(allTargets),
           getPosition: (d) => [d.position[0], d.position[1], NAVIGATION_PLANE_Z],
           getIcon: () => ({
             url: TARGET_ICON,
@@ -627,7 +623,7 @@ export function MapContainer() {
           }),
           getSize: VISUALIZATION.VESSEL_ICON_SIZE * 0.8,
           getAngle: (d) => -d.heading,
-          getColor: (d) => getRiskColor(d.riskLevel),
+          getColor: (d) => d.color,
           pickable: true,
           billboard: true,
           onClick: ({ object }) => {

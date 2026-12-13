@@ -221,6 +221,35 @@ class GetTopRiskTargetsToolTest {
     }
 
     @Test
+    void undeterminableTargetHasNullMotionFieldsAndRiskLevel() {
+        LlmRiskTargetContext nodata = target("nodata", RiskLevel.SAFE, 10.0, false, 0.0, 0.4);
+        nodata.setRiskDeterminable(false);
+        AgentSnapshot snapshot = snapshotWith(
+                target("t1", RiskLevel.ALARM, 90.0, true, 100.0, 0.3),
+                nodata
+        );
+
+        ToolResult result = tool.execute(callWith("{\"limit\":10}"), snapshot);
+
+        com.fasterxml.jackson.databind.JsonNode item = null;
+        for (com.fasterxml.jackson.databind.JsonNode n : result.payload().get("items")) {
+            if ("nodata".equals(n.get("target_id").asText())) item = n;
+        }
+        assertThat(item).isNotNull();
+        assertThat(item.get("risk_determinable").asBoolean()).isFalse();
+        assertThat(item.get("risk_level").isNull()).isTrue();
+        assertThat(item.get("approaching").isNull()).isTrue();
+        assertThat(item.get("dcpa_nm").isNull()).isTrue();
+        assertThat(item.get("tcpa_sec").isNull()).isTrue();
+
+        com.fasterxml.jackson.databind.JsonNode alarm = result.payload().get("items").get(0);
+        assertThat(alarm.get("target_id").asText()).isEqualTo("t1");
+        assertThat(alarm.get("risk_level").asText()).isEqualTo("ALARM");
+        assertThat(alarm.get("tcpa_sec").asDouble()).isEqualTo(100.0);
+        assertThat(alarm.get("approaching").asBoolean()).isTrue();
+    }
+
+    @Test
     void nullRiskContextReturnsSnapshotIncomplete() {
         AgentSnapshot snapshot = new AgentSnapshot(1L, null, null);
 

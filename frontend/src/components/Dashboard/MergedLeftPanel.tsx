@@ -15,7 +15,9 @@ import {
 import { useThemeStore } from '../../store/useThemeStore';
 import type { DisplayConnectionState } from '../../types/connection';
 import {
+  countRiskDistribution,
   isRiskUndeterminable,
+  RISK_DISTRIBUTION_ORDER,
   translateEncounterType,
   UNDETERMINABLE_RISK_COLOR,
   UNDETERMINABLE_RISK_LABEL,
@@ -300,11 +302,12 @@ export function MergedLeftPanel() {
     const d = sortScore(b.risk_assessment) - sortScore(a.risk_assessment);
     return d !== 0 ? d : (b.risk_assessment.risk_score ?? 0) - (a.risk_assessment.risk_score ?? 0);
   });
-  const counts = targets.reduce<Record<string, number>>((acc, t) => {
-    const lvl = t.risk_assessment.risk_level;
-    acc[lvl] = (acc[lvl] ?? 0) + 1;
-    return acc;
-  }, {});
+  // 数据不足单独计一类，用灰色，不并入绿色 SAFE
+  const counts = countRiskDistribution(targets);
+  const distributionColors: Record<string, string> = {
+    ...RISK_COLORS,
+    UNDETERMINABLE: UNDETERMINABLE_RISK_COLOR,
+  };
 
   // ── Render ──
   return (
@@ -621,12 +624,13 @@ export function MergedLeftPanel() {
             className="flex h-1 overflow-hidden rounded-full"
             style={{ background: 'color-mix(in oklch, var(--ink-500) 10%, transparent)' }}
           >
-            {(['SAFE', 'CAUTION', 'WARNING', 'ALARM'] as const).map((lvl) =>
+            {RISK_DISTRIBUTION_ORDER.map((lvl) =>
               counts[lvl] ? (
                 <div
                   key={lvl}
+                  data-testid={`risk-distribution-${lvl}`}
                   className="h-full transition-all duration-500"
-                  style={{ flex: counts[lvl], background: RISK_COLORS[lvl] }}
+                  style={{ flex: counts[lvl], background: distributionColors[lvl] }}
                 />
               ) : null
             )}
@@ -679,6 +683,7 @@ export function MergedLeftPanel() {
                     tcpa_sec={cpa_metrics.tcpa_sec}
                     dcpa_nm={cpa_metrics.dcpa_nm}
                     riskLevel={risk_level}
+                    undeterminable={undeterminable}
                     size={36}
                   />
                   <div className="min-w-0 flex-1">

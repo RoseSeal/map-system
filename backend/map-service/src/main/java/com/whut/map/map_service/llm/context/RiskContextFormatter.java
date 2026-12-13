@@ -243,7 +243,11 @@ public class RiskContextFormatter {
                 builder.append("用户引用的历史风险解释已过期，当前仅可依据实时态势回答。").append('\n');
             }
             LlmRiskTargetContext currentTarget = targetById.get(ref.targetId());
-            if (currentTarget != null) {
+            if (currentTarget != null && !currentTarget.isRiskDeterminable()) {
+                builder.append("目标当前状态: 风险无法判断（本船或该目标船的航速/航向数据不可用，无法计算 DCPA/TCPA，不代表安全）, 现距 ")
+                        .append(formatDistanceNm(currentTarget.getCurrentDistanceNm()))
+                        .append("海里").append('\n');
+            } else if (currentTarget != null) {
                 builder.append("目标当前状态: 风险等级 ").append(formatRiskLevel(currentTarget.getRiskLevel()))
                         .append(", 现距 ").append(formatDistanceNm(currentTarget.getCurrentDistanceNm()))
                         .append("海里, DCPA ").append(formatDecimal(currentTarget.getDcpaNm(), 2))
@@ -260,6 +264,10 @@ public class RiskContextFormatter {
     }
 
     private void appendTargetDetail(StringBuilder builder, LlmRiskTargetContext target, ExplanationCache explanationCache) {
+        if (!target.isRiskDeterminable()) {
+            appendUndeterminableTarget(builder, target, true);
+            return;
+        }
         builder.append("目标船 ")
                 .append(defaultText(target.getTargetId()))
                 .append(": 风险等级 ")
@@ -281,7 +289,6 @@ public class RiskContextFormatter {
                 .append("节, 航向: ")
                 .append(formatDecimal(target.getCourseDeg(), 1))
                 .append("°");
-        appendUndeterminableNote(builder, target);
         if (StringUtils.hasText(target.getRuleExplanation())) {
             builder.append(", 说明: ").append(target.getRuleExplanation());
         }
@@ -345,6 +352,10 @@ public class RiskContextFormatter {
     }
 
     private void appendTarget(StringBuilder builder, LlmRiskTargetContext target) {
+        if (!target.isRiskDeterminable()) {
+            appendUndeterminableTarget(builder, target, false);
+            return;
+        }
         builder.append("目标船 ")
                 .append(defaultText(target.getTargetId()))
                 .append(": 风险等级 ")
@@ -356,15 +367,29 @@ public class RiskContextFormatter {
                 .append("海里, TCPA ")
                 .append(formatDecimal(target.getTcpaSec(), 0))
                 .append("秒, ")
-                .append(target.isApproaching() ? "正在接近" : "未接近");
-        appendUndeterminableNote(builder, target);
-        builder.append('\n');
+                .append(target.isApproaching() ? "正在接近" : "未接近")
+                .append('\n');
     }
 
-    private void appendUndeterminableNote(StringBuilder builder, LlmRiskTargetContext target) {
-        if (!target.isRiskDeterminable()) {
-            builder.append(", 注意: 航速或航向数据不可用，风险无法判断，不代表安全");
+    /**
+     * 风险无法判断的目标：CPA/TCPA 未计算，风险等级 SAFE 只是占位。
+     * 不输出风险等级、DCPA、TCPA、是否接近以及航速航向原始值（可能是 AIS 不可用标记），
+     * 只给出可靠的现距和位置，并说明原因，避免与“无法判断”相矛盾。
+     */
+    private void appendUndeterminableTarget(StringBuilder builder, LlmRiskTargetContext target, boolean withPosition) {
+        builder.append("目标船 ")
+                .append(defaultText(target.getTargetId()))
+                .append(": 风险无法判断（本船或该目标船的航速/航向数据不可用，无法计算 DCPA/TCPA，不代表安全）, 现距 ")
+                .append(formatDistanceNm(target.getCurrentDistanceNm()))
+                .append("海里");
+        if (withPosition) {
+            builder.append(", 位置: (")
+                    .append(formatDecimal(target.getLongitude(), 4))
+                    .append(", ")
+                    .append(formatDecimal(target.getLatitude(), 4))
+                    .append(")");
         }
+        builder.append('\n');
     }
 
     private boolean isVisibleTarget(LlmRiskTargetContext target) {

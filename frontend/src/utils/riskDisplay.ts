@@ -24,3 +24,31 @@ export const UNDETERMINABLE_RISK_LABEL = '数据不足';
 export function isRiskUndeterminable(assessment: Pick<RiskAssessment, 'risk_determinable'> | undefined): boolean {
   return assessment?.risk_determinable === false;
 }
+
+/** 风险分布条的分类：在四个等级之外，把“数据不足”单独算一类。 */
+export type RiskDistributionKey = RiskAssessment['risk_level'] | 'UNDETERMINABLE';
+
+/** 分布条从左到右的顺序：安全、数据不足、注意、警告、警报。 */
+export const RISK_DISTRIBUTION_ORDER: readonly RiskDistributionKey[] = [
+  'SAFE',
+  'UNDETERMINABLE',
+  'CAUTION',
+  'WARNING',
+  'ALARM',
+];
+
+export function riskDistributionKey(
+  assessment: Pick<RiskAssessment, 'risk_level' | 'risk_determinable'>,
+): RiskDistributionKey {
+  return isRiskUndeterminable(assessment) ? 'UNDETERMINABLE' : assessment.risk_level;
+}
+
+export function countRiskDistribution(
+  targets: ReadonlyArray<{ risk_assessment: Pick<RiskAssessment, 'risk_level' | 'risk_determinable'> }>,
+): Partial<Record<RiskDistributionKey, number>> {
+  return targets.reduce<Partial<Record<RiskDistributionKey, number>>>((counts, target) => {
+    const key = riskDistributionKey(target.risk_assessment);
+    counts[key] = (counts[key] ?? 0) + 1;
+    return counts;
+  }, {});
+}
