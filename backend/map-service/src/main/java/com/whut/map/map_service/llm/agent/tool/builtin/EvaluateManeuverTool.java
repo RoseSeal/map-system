@@ -111,6 +111,10 @@ public class EvaluateManeuverTool implements AgentTool {
                 return errorResult(call, "INVALID_ARGUMENT",
                         "COURSE_CHANGE magnitude absolute value must not exceed 180 degrees");
             }
+            if (!AisProtocolConstants.isValidCog(ownShip.getCog())) {
+                return errorResult(call, "OWN_SHIP_COURSE_UNAVAILABLE",
+                        "A valid own-ship course is required to evaluate a course change");
+            }
         } else {
             if (!AisProtocolConstants.isValidSog(ownShip.getSog())) {
                 return errorResult(call, "OWN_SHIP_SPEED_UNAVAILABLE",

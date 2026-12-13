@@ -12,7 +12,8 @@ public class CpaTcpaResult {
     private double tcpaTime;    // TCPA时间
     private boolean isApproaching; // TCPA > 0 表示正在接近
     /**
-     * True when both speeds are available and relative motion supports a CPA/TCPA calculation.
+     * True when both ships have a usable velocity (valid SOG, and valid COG unless SOG is 0)
+     * and relative motion supports a CPA/TCPA calculation.
      * Otherwise cpaDistance is the current separation and tcpaTime is a sentinel (0)
      * that must not be used for risk classification.
      */

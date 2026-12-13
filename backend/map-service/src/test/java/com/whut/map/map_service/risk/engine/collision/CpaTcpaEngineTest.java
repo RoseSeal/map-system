@@ -62,6 +62,75 @@ class CpaTcpaEngineTest {
         assertThat(result.getCpaDistance()).isCloseTo(1000.0, within(1.0));
     }
 
+    // AIS COG 不可用为 360；511 是船艏向的不可用值，混入 COG 字段时同样无效；其余为越界或非数值。
+    @ParameterizedTest
+    @CsvSource({
+            "true, 360.0",
+            "true, 511.0",
+            "true, -1.0",
+            "true, 720.0",
+            "true, NaN",
+            "true, Infinity",
+            "false, 360.0",
+            "false, 511.0",
+            "false, -1.0",
+            "false, 720.0",
+            "false, NaN",
+            "false, Infinity"
+    })
+    void unavailableCogOnMovingShipKeepsCurrentDistanceAndInvalidatesCpa(boolean invalidOnOwnShip, double badCog) {
+        double[] north = GeoUtils.displace(WUHAN_LAT, WUHAN_LON, 0.0, 1000.0);
+        ShipStatus own = ship("own", WUHAN_LAT, WUHAN_LON, 10.0, invalidOnOwnShip ? badCog : 0.0);
+        ShipStatus target = ship("tgt", north[0], north[1], 10.0, invalidOnOwnShip ? 180.0 : badCog);
+
+        CpaTcpaResult result = engine.calculate(own, target);
+
+        assertThat(result.isCpaValid()).isFalse();
+        assertThat(result.isApproaching()).isFalse();
+        assertThat(result.getTcpaTime()).isZero();
+        assertThat(result.getCpaDistance()).isCloseTo(1000.0, within(1.0));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"360.0", "NaN"})
+    void stationaryTargetWithUnavailableCogStillGetsCpa(double targetCog) {
+        // 锚泊船 SOG=0 时常报 COG 不可用；零速度与航向无关，CPA 应照常计算。
+        ShipStatus own = ship("own", WUHAN_LAT, WUHAN_LON, 10.0, 0.0);
+        double[] pos = GeoUtils.displace(WUHAN_LAT, WUHAN_LON, 200.0, 1000.0);
+        ShipStatus target = ship("tgt", pos[0], pos[1], 0.0, targetCog);
+
+        CpaTcpaResult result = engine.calculate(own, target);
+
+        assertThat(result.isCpaValid()).isTrue();
+        assertThat(result.isApproaching()).isTrue();
+        assertThat(result.getCpaDistance()).isCloseTo(200.0, within(1.0));
+        assertThat(result.getTcpaTime()).isCloseTo(1000.0 / (10.0 * GeoUtils.METERS_PER_KNOT), within(0.5));
+    }
+
+    @Test
+    void stationaryOwnShipWithUnavailableCogStillGetsCpa() {
+        ShipStatus own = ship("own", WUHAN_LAT, WUHAN_LON, 0.0, 360.0);
+        double[] north = GeoUtils.displace(WUHAN_LAT, WUHAN_LON, 0.0, 1000.0);
+        ShipStatus target = ship("tgt", north[0], north[1], 10.0, 180.0);
+
+        CpaTcpaResult result = engine.calculate(own, target);
+
+        assertThat(result.isCpaValid()).isTrue();
+        assertThat(result.getCpaDistance()).isCloseTo(0.0, within(1.0));
+    }
+
+    @Test
+    void cogJustBelow360IsStillValid() {
+        ShipStatus own = ship("own", WUHAN_LAT, WUHAN_LON, 10.0, 359.9);
+        double[] north = GeoUtils.displace(WUHAN_LAT, WUHAN_LON, 0.0, 1000.0);
+        ShipStatus target = ship("tgt", north[0], north[1], 10.0, 180.0);
+
+        CpaTcpaResult result = engine.calculate(own, target);
+
+        assertThat(result.isCpaValid()).isTrue();
+        assertThat(result.isApproaching()).isTrue();
+    }
+
     private static ShipStatus ship(String id, double lat, double lon, double sog, double cog) {
         return ShipStatus.builder()
                 .id(id)
