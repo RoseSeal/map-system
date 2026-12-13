@@ -244,6 +244,28 @@ class AdvisoryRenewalTest {
     }
 
     @Test
+    void undeterminableGapRestartsClearCountdown() {
+        SceneRiskStateTracker tracker = tracker();
+        update(tracker, target("a", RiskLevel.WARNING));
+        completion.accept(Set.of("a"));
+
+        time.seconds = 5;
+        update(tracker, target("a", RiskLevel.SAFE));
+        time.seconds = 10;
+        update(tracker, undeterminable("a"));
+        // 数据中断期间已超过 30 秒，恢复 SAFE 后仍要重新计满才清除。
+        time.seconds = 60;
+        update(tracker, target("a", RiskLevel.SAFE));
+        time.seconds = 89;
+        update(tracker, target("a", RiskLevel.SAFE));
+        assertThat(openNotifications).isEmpty();
+
+        time.seconds = 90;
+        update(tracker, target("a", RiskLevel.SAFE));
+        assertThat(openNotifications).containsExactly(Set.of());
+    }
+
+    @Test
     void undeterminableTargetWithoutEncounterOpensNone() {
         SceneRiskStateTracker tracker = tracker();
         update(tracker, undeterminable("a"));
