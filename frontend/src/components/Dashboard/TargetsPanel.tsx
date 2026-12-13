@@ -6,7 +6,14 @@ import {
   useRiskStore,
 } from '../../store';
 import { useThemeStore } from '../../store/useThemeStore';
-import { translateEncounterType } from '../../utils/riskDisplay';
+import {
+  countRiskDistribution,
+  isRiskUndeterminable,
+  RISK_DISTRIBUTION_ORDER,
+  translateEncounterType,
+  UNDETERMINABLE_RISK_COLOR,
+  UNDETERMINABLE_RISK_LABEL,
+} from '../../utils/riskDisplay';
 import { CpaArc } from './CpaArc';
 
 const riskColors: Record<string, string> = {
@@ -42,9 +49,13 @@ export function TargetsPanel() {
     return null;
   }
 
+  // 数据不足的目标排在 SAFE 之前，避免被淹没在安全目标里
+  const sortScore = (assessment: (typeof targets)[number]['risk_assessment']) => (
+    isRiskUndeterminable(assessment) ? 1.5 : (levelScore[assessment.risk_level] ?? 0)
+  );
+
   const sortedTargets = [...targets].sort((a, b) => {
-    const levelDiff = (levelScore[b.risk_assessment.risk_level] ?? 0)
-      - (levelScore[a.risk_assessment.risk_level] ?? 0);
+    const levelDiff = sortScore(b.risk_assessment) - sortScore(a.risk_assessment);
 
     if (levelDiff !== 0) {
       return levelDiff;
@@ -53,11 +64,12 @@ export function TargetsPanel() {
     return (b.risk_assessment.risk_score ?? 0) - (a.risk_assessment.risk_score ?? 0);
   });
 
-  const counts = targets.reduce<Record<string, number>>((accumulator, target) => {
-    const level = target.risk_assessment.risk_level;
-    accumulator[level] = (accumulator[level] ?? 0) + 1;
-    return accumulator;
-  }, {});
+  // 数据不足单独计一类，用灰色，不并入绿色 SAFE
+  const counts = countRiskDistribution(targets);
+  const distributionColors: Record<string, string> = {
+    ...riskColors,
+    UNDETERMINABLE: UNDETERMINABLE_RISK_COLOR,
+  };
 
   const glassClass = isDarkMode ? 'glass-vision-dark' : 'glass-vision';
 
@@ -100,12 +112,13 @@ export function TargetsPanel() {
           className="flex h-1 overflow-hidden rounded-full"
           style={{ background: 'color-mix(in oklch, var(--ink-500) 10%, transparent)' }}
         >
-          {(['SAFE', 'CAUTION', 'WARNING', 'ALARM'] as const).map((level) => (
+          {RISK_DISTRIBUTION_ORDER.map((level) => (
             counts[level] ? (
               <div
                 key={level}
+                data-testid={`risk-distribution-${level}`}
                 className="h-full transition-all duration-500"
-                style={{ flex: counts[level], background: riskColors[level] }}
+                style={{ flex: counts[level], background: distributionColors[level] }}
               />
             ) : null
           ))}
@@ -123,7 +136,10 @@ export function TargetsPanel() {
           const isSelected = selectedTargetIds.includes(target.id);
           const hasExplanation = Boolean(explanationsByTargetId[target.id]);
           const lowConfidence = riskConfidence !== undefined && riskConfidence < 0.5;
-          const color = riskColors[riskLevel] ?? riskColors.SAFE;
+          const undeterminable = isRiskUndeterminable(target.risk_assessment);
+          const color = undeterminable
+            ? UNDETERMINABLE_RISK_COLOR
+            : riskColors[riskLevel] ?? riskColors.SAFE;
           const encounterLabel = translateEncounterType(encounterType);
 
           return (
@@ -159,6 +175,7 @@ export function TargetsPanel() {
                   tcpa_sec={cpaMetrics.tcpa_sec}
                   dcpa_nm={cpaMetrics.dcpa_nm}
                   riskLevel={riskLevel}
+                  undeterminable={undeterminable}
                 />
 
                 <div className="min-w-0 flex-1">
@@ -189,7 +206,7 @@ export function TargetsPanel() {
                         background: `color-mix(in oklch, ${color} 14%, transparent)`,
                       }}
                     >
-                      {riskLabels[riskLevel] ?? riskLevel}
+                      {undeterminable ? UNDETERMINABLE_RISK_LABEL : riskLabels[riskLevel] ?? riskLevel}
                     </span>
                   </div>
 

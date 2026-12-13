@@ -57,6 +57,7 @@ class CpaTcpaEngineTest {
         CpaTcpaResult result = engine.calculate(own, target);
 
         assertThat(result.isCpaValid()).isFalse();
+        assertThat(result.getUnavailableReason()).isEqualTo(CpaUnavailableReason.MOTION_DATA_UNAVAILABLE);
         assertThat(result.isApproaching()).isFalse();
         assertThat(result.getTcpaTime()).isZero();
         assertThat(result.getCpaDistance()).isCloseTo(1000.0, within(1.0));
@@ -86,6 +87,7 @@ class CpaTcpaEngineTest {
         CpaTcpaResult result = engine.calculate(own, target);
 
         assertThat(result.isCpaValid()).isFalse();
+        assertThat(result.getUnavailableReason()).isEqualTo(CpaUnavailableReason.MOTION_DATA_UNAVAILABLE);
         assertThat(result.isApproaching()).isFalse();
         assertThat(result.getTcpaTime()).isZero();
         assertThat(result.getCpaDistance()).isCloseTo(1000.0, within(1.0));
@@ -129,6 +131,40 @@ class CpaTcpaEngineTest {
 
         assertThat(result.isCpaValid()).isTrue();
         assertThat(result.isApproaching()).isTrue();
+    }
+
+    @Test
+    void parallelSameSpeedShipsHaveNoRelativeMotionReason() {
+        // 平行同速：相对速度为零，属于“没有会聚趋势”，不是数据缺失。
+        ShipStatus own = ship("own", WUHAN_LAT, WUHAN_LON, 10.0, 0.0);
+        double[] pos = GeoUtils.displace(WUHAN_LAT, WUHAN_LON, 300.0, 0.0);
+        ShipStatus target = ship("tgt", pos[0], pos[1], 10.0, 0.0);
+
+        CpaTcpaResult result = engine.calculate(own, target);
+
+        assertThat(result.isCpaValid()).isFalse();
+        assertThat(result.getUnavailableReason()).isEqualTo(CpaUnavailableReason.NO_RELATIVE_MOTION);
+    }
+
+    @Test
+    void bothShipsStationaryHaveNoRelativeMotionReason() {
+        ShipStatus own = ship("own", WUHAN_LAT, WUHAN_LON, 0.0, 360.0);
+        double[] pos = GeoUtils.displace(WUHAN_LAT, WUHAN_LON, 300.0, 0.0);
+        ShipStatus target = ship("tgt", pos[0], pos[1], 0.0, 360.0);
+
+        CpaTcpaResult result = engine.calculate(own, target);
+
+        assertThat(result.isCpaValid()).isFalse();
+        assertThat(result.getUnavailableReason()).isEqualTo(CpaUnavailableReason.NO_RELATIVE_MOTION);
+    }
+
+    @Test
+    void validCpaHasNoUnavailableReason() {
+        ShipStatus own = ship("own", WUHAN_LAT, WUHAN_LON, 10.0, 0.0);
+        double[] north = GeoUtils.displace(WUHAN_LAT, WUHAN_LON, 0.0, 1000.0);
+        ShipStatus target = ship("tgt", north[0], north[1], 10.0, 180.0);
+
+        assertThat(engine.calculate(own, target).getUnavailableReason()).isNull();
     }
 
     private static ShipStatus ship(String id, double lat, double lon, double sog, double cog) {

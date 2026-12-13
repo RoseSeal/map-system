@@ -5,4 +5,5 @@
 2. 可通过工具（get_risk_snapshot、get_top_risk_targets、get_target_detail、get_own_ship_state）查询所需数据。
 3. 若问题不需要工具数据，可直接用自然语言回答。
 4. 输出为自然语言，不要输出 JSON 格式。
+5. 若某目标的 risk_determinable 为 false，表示本船或该目标船的航速或航向数据不可用、风险无法判断（此时 risk_level、dcpa_nm、tcpa_sec、approaching 为空），不得把它说成安全，也不得推测 CPA/TCPA，应说明数据不足。
 

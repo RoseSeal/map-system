@@ -208,7 +208,83 @@ class AdvisoryRenewalTest {
         assertThat(openNotifications).isEmpty();
     }
 
+    @Test
+    void undeterminableTargetKeepsEncounterOpenAndDoesNotWithdraw() {
+        // 航速/航向数据缺失时风险无法判断：会遇不进入清除计时，也不发撤回通知。
+        SceneRiskStateTracker tracker = tracker();
+        update(tracker, target("a", RiskLevel.WARNING));
+        completion.accept(Set.of("a"));
+
+        time.seconds = 10;
+        update(tracker, undeterminable("a"));
+        time.seconds = 100;
+        update(tracker, undeterminable("a"));
+
+        assertThat(openNotifications).isEmpty();
+    }
+
+    @Test
+    void encounterClearsOnlyAfterDeterminableSafeForClearSeconds() {
+        SceneRiskStateTracker tracker = tracker();
+        update(tracker, target("a", RiskLevel.WARNING));
+        completion.accept(Set.of("a"));
+
+        time.seconds = 10;
+        update(tracker, undeterminable("a"));
+        // 数据恢复且确认 SAFE 后才开始 30 秒清除计时。
+        time.seconds = 50;
+        update(tracker, target("a", RiskLevel.SAFE));
+        time.seconds = 79;
+        update(tracker, target("a", RiskLevel.SAFE));
+        assertThat(openNotifications).isEmpty();
+
+        time.seconds = 80;
+        update(tracker, target("a", RiskLevel.SAFE));
+        assertThat(openNotifications).containsExactly(Set.of());
+    }
+
+    @Test
+    void undeterminableGapRestartsClearCountdown() {
+        SceneRiskStateTracker tracker = tracker();
+        update(tracker, target("a", RiskLevel.WARNING));
+        completion.accept(Set.of("a"));
+
+        time.seconds = 5;
+        update(tracker, target("a", RiskLevel.SAFE));
+        time.seconds = 10;
+        update(tracker, undeterminable("a"));
+        // 数据中断期间已超过 30 秒，恢复 SAFE 后仍要重新计满才清除。
+        time.seconds = 60;
+        update(tracker, target("a", RiskLevel.SAFE));
+        time.seconds = 89;
+        update(tracker, target("a", RiskLevel.SAFE));
+        assertThat(openNotifications).isEmpty();
+
+        time.seconds = 90;
+        update(tracker, target("a", RiskLevel.SAFE));
+        assertThat(openNotifications).containsExactly(Set.of());
+    }
+
+    @Test
+    void undeterminableTargetWithoutEncounterOpensNone() {
+        SceneRiskStateTracker tracker = tracker();
+        update(tracker, undeterminable("a"));
+
+        assertThat(calls).isZero();
+        assertThat(openNotifications).isEmpty();
+    }
+
     // ---- helpers ----
+
+    private static LlmRiskTargetContext undeterminable(String id) {
+        return LlmRiskTargetContext.builder()
+                .targetId(id)
+                .riskLevel(RiskLevel.SAFE)
+                .approaching(false)
+                .tcpaSec(0)
+                .riskDeterminable(false)
+                .build();
+    }
 
     private SceneRiskStateTracker tracker() {
         AdvisoryTriggerPort port = new AdvisoryTriggerPort() {

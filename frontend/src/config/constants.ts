@@ -63,6 +63,8 @@ export const COLORS_RGB: Record<string, RGBColor> = {
   GHOST: [156, 163, 175],
   NUC_STATUS: [124, 58, 237],
   TRAJECTORY: [16, 185, 129],
+  /** 风险无法判断（航速/航向数据缺失） */
+  UNDETERMINABLE: [156, 163, 175],
 } as const;
 
 /** Get risk color by level */
@@ -74,6 +76,19 @@ export function getRiskColor(level: string): RGBColor {
     case 'ALARM': return COLORS_RGB.ALARM;
     default: return COLORS_RGB.SAFE;
   }
+}
+
+/**
+ * 按目标的风险评估取色：risk_determinable 为 false 时 risk_level 只是占位的 SAFE，
+ * 一律用灰色，不能显示成绿色“安全”。地图船舶图标、预测轨迹都应走这里。
+ */
+export function getTargetRiskColor(
+  assessment: { risk_level: string; risk_determinable?: boolean },
+): RGBColor {
+  if (assessment.risk_determinable === false) {
+    return COLORS_RGB.UNDETERMINABLE;
+  }
+  return getRiskColor(assessment.risk_level);
 }
 
 // ============================================================

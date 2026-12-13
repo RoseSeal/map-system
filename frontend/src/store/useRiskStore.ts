@@ -15,6 +15,7 @@ import type {
 } from '../types/schema';
 import { PERFORMANCE } from '../config/constants';
 import { riskSseService } from '../services/riskSseService';
+import { isRiskUndeterminable } from '../utils/riskDisplay';
 import type { DisplayConnectionState } from '../types/connection';
 
 const RESOLVED_MAX_ENTRIES = 20;
@@ -153,7 +154,9 @@ export const useRiskStore = create<RiskState>()(
       set((state) => {
         const activeRiskTargetIds = new Set(
           payload.targets
-            .filter((target) => target.risk_assessment.risk_level !== 'SAFE')
+            // 风险无法判断（数据缺失）的目标保留已有解释，不当作已解除
+            .filter((target) => target.risk_assessment.risk_level !== 'SAFE'
+              || isRiskUndeterminable(target.risk_assessment))
             .map((target) => target.id),
         );
         const trackedTargetIds = new Set(payload.targets.map((target) => target.id));

@@ -227,6 +227,7 @@ public class LlmRiskContextAssembler {
                     .ruleExplanation(assessment == null ? null : assessment.getExplanationText())
                     .encounterType(enc.getEncounterType())
                     .ownShipRole(enc.getOwnShipRole())
+                    .riskDeterminable(assessment == null || assessment.isRiskDeterminable())
                     .build());
         }
 

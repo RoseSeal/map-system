@@ -9,6 +9,7 @@ import com.whut.map.map_service.risk.config.RiskObjectMetaProperties;
 import com.whut.map.map_service.risk.config.RiskScoringProperties;
 import com.whut.map.map_service.risk.config.WeatherRiskProperties;
 import com.whut.map.map_service.risk.engine.collision.CpaTcpaResult;
+import com.whut.map.map_service.risk.engine.collision.CpaUnavailableReason;
 import com.whut.map.map_service.risk.engine.collision.PredictedCpaTcpaCalculator;
 import com.whut.map.map_service.risk.engine.encounter.EncounterClassificationResult;
 import com.whut.map.map_service.risk.engine.encounter.EncounterType;
@@ -701,5 +702,76 @@ class RiskAssessmentEngineTest {
         );
 
         assertThat(result.getTargetAssessment(target.getId()).getRiskLevel()).isEqualTo(RiskConstants.SAFE);
+    }
+
+    @Test
+    void missingMotionDataIsSafeButNotDeterminable() {
+        RiskAssessmentEngine engine = createEngine(new RiskAssessmentProperties());
+        ShipStatus own = ship("own");
+        ShipStatus target = ship("target-1");
+
+        CpaTcpaResult missing = CpaTcpaResult.builder()
+                .targetMmsi("target-1")
+                .cpaDistance(GeoUtils.nmToMeters(0.25))
+                .tcpaTime(0)
+                .isApproaching(false)
+                .cpaValid(false)
+                .unavailableReason(CpaUnavailableReason.MOTION_DATA_UNAVAILABLE)
+                .build();
+
+        TargetRiskAssessment assessment = engine.consume(own, List.of(own, target),
+                Map.of(target.getId(), missing), null, null, null).getTargetAssessment(target.getId());
+
+        assertThat(assessment.getRiskLevel()).isEqualTo(RiskConstants.SAFE);
+        assertThat(assessment.isRiskDeterminable()).isFalse();
+    }
+
+    @Test
+    void noRelativeMotionIsSafeAndDeterminable() {
+        RiskAssessmentEngine engine = createEngine(new RiskAssessmentProperties());
+        ShipStatus own = ship("own");
+        ShipStatus target = ship("target-1");
+
+        CpaTcpaResult parallel = CpaTcpaResult.builder()
+                .targetMmsi("target-1")
+                .cpaDistance(GeoUtils.nmToMeters(0.25))
+                .tcpaTime(0)
+                .isApproaching(false)
+                .cpaValid(false)
+                .unavailableReason(CpaUnavailableReason.NO_RELATIVE_MOTION)
+                .build();
+
+        TargetRiskAssessment assessment = engine.consume(own, List.of(own, target),
+                Map.of(target.getId(), parallel), null, null, null).getTargetAssessment(target.getId());
+
+        assertThat(assessment.getRiskLevel()).isEqualTo(RiskConstants.SAFE);
+        assertThat(assessment.isRiskDeterminable()).isTrue();
+    }
+
+    @Test
+    void missingMotionDataInsideSafetyDomainKeepsAlarmAndIsDeterminable() {
+        // 船域侵入单凭位置即可判定 ALARM，此时等级本身可信。
+        RiskAssessmentEngine engine = createEngine(new RiskAssessmentProperties());
+        ShipStatus own = ship("own");
+        ShipStatus target = ship("target-1");
+
+        CpaTcpaResult missing = CpaTcpaResult.builder()
+                .targetMmsi("target-1")
+                .cpaDistance(GeoUtils.nmToMeters(1.5))
+                .tcpaTime(0)
+                .isApproaching(false)
+                .cpaValid(false)
+                .unavailableReason(CpaUnavailableReason.MOTION_DATA_UNAVAILABLE)
+                .build();
+        ShipDomainResult domain = ShipDomainResult.builder()
+                .foreNm(0.2).aftNm(0.2).portNm(0.2).stbdNm(0.2)
+                .shapeType(ShipDomainResult.SHAPE_ELLIPSE)
+                .build();
+
+        TargetRiskAssessment assessment = engine.consume(own, List.of(own, target),
+                Map.of(target.getId(), missing), domain, null, null).getTargetAssessment(target.getId());
+
+        assertThat(assessment.getRiskLevel()).isEqualTo(RiskConstants.ALARM);
+        assertThat(assessment.isRiskDeterminable()).isTrue();
     }
 }

@@ -1,9 +1,12 @@
 import type { RiskLevel } from '../../types/schema';
+import { UNDETERMINABLE_RISK_COLOR } from '../../utils/riskDisplay';
 
 interface CpaArcProps {
   tcpa_sec: number;
   dcpa_nm: number;
   riskLevel: RiskLevel;
+  /** 风险无法判断（数据缺失）时用灰色，不按 riskLevel 取色 */
+  undeterminable?: boolean;
   size?: number;
   maxTcpa?: number;
   maxDcpa?: number;
@@ -20,6 +23,7 @@ export function CpaArc({
   tcpa_sec: tcpaSec,
   dcpa_nm: dcpaNm,
   riskLevel,
+  undeterminable = false,
   size = 44,
   maxTcpa = 1800,
   maxDcpa = 3,
@@ -32,7 +36,7 @@ export function CpaArc({
 
   const dcpaRatio = Math.min(1, Math.max(0, dcpaNm / maxDcpa));
   const dotRadius = 2.5 + (dcpaRatio * 6.5);
-  const color = riskColors[riskLevel];
+  const color = undeterminable ? UNDETERMINABLE_RISK_COLOR : riskColors[riskLevel];
   const tcpaLabel = tcpaSec < 60 ? `${Math.round(tcpaSec)}s` : `${(tcpaSec / 60).toFixed(1)}m`;
 
   return (

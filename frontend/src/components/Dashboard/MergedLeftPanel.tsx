@@ -14,7 +14,14 @@ import {
 } from '../../store';
 import { useThemeStore } from '../../store/useThemeStore';
 import type { DisplayConnectionState } from '../../types/connection';
-import { translateEncounterType } from '../../utils/riskDisplay';
+import {
+  countRiskDistribution,
+  isRiskUndeterminable,
+  RISK_DISTRIBUTION_ORDER,
+  translateEncounterType,
+  UNDETERMINABLE_RISK_COLOR,
+  UNDETERMINABLE_RISK_LABEL,
+} from '../../utils/riskDisplay';
 import { CpaArc } from './CpaArc';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -288,16 +295,19 @@ export function MergedLeftPanel() {
     ? STATUS_PADDING_BOTTOM_COMPACT
     : STATUS_PADDING_BOTTOM_FULL;
 
+  // 数据不足的目标排在 SAFE 之前
+  const sortScore = (ra: (typeof targets)[number]['risk_assessment']) =>
+    isRiskUndeterminable(ra) ? 1.5 : (LEVEL_SCORE[ra.risk_level] ?? 0);
   const sortedTargets = [...targets].sort((a, b) => {
-    const d = (LEVEL_SCORE[b.risk_assessment.risk_level] ?? 0)
-            - (LEVEL_SCORE[a.risk_assessment.risk_level] ?? 0);
+    const d = sortScore(b.risk_assessment) - sortScore(a.risk_assessment);
     return d !== 0 ? d : (b.risk_assessment.risk_score ?? 0) - (a.risk_assessment.risk_score ?? 0);
   });
-  const counts = targets.reduce<Record<string, number>>((acc, t) => {
-    const lvl = t.risk_assessment.risk_level;
-    acc[lvl] = (acc[lvl] ?? 0) + 1;
-    return acc;
-  }, {});
+  // 数据不足单独计一类，用灰色，不并入绿色 SAFE
+  const counts = countRiskDistribution(targets);
+  const distributionColors: Record<string, string> = {
+    ...RISK_COLORS,
+    UNDETERMINABLE: UNDETERMINABLE_RISK_COLOR,
+  };
 
   // ── Render ──
   return (
@@ -614,12 +624,13 @@ export function MergedLeftPanel() {
             className="flex h-1 overflow-hidden rounded-full"
             style={{ background: 'color-mix(in oklch, var(--ink-500) 10%, transparent)' }}
           >
-            {(['SAFE', 'CAUTION', 'WARNING', 'ALARM'] as const).map((lvl) =>
+            {RISK_DISTRIBUTION_ORDER.map((lvl) =>
               counts[lvl] ? (
                 <div
                   key={lvl}
+                  data-testid={`risk-distribution-${lvl}`}
                   className="h-full transition-all duration-500"
-                  style={{ flex: counts[lvl], background: RISK_COLORS[lvl] }}
+                  style={{ flex: counts[lvl], background: distributionColors[lvl] }}
                 />
               ) : null
             )}
@@ -637,7 +648,10 @@ export function MergedLeftPanel() {
             const isSelected     = selectedTargetIds.includes(target.id);
             const hasExplanation = Boolean(explanationsByTargetId[target.id]);
             const lowConfidence  = risk_confidence !== undefined && risk_confidence < 0.5;
-            const color          = RISK_COLORS[risk_level] ?? RISK_COLORS.SAFE;
+            const undeterminable = isRiskUndeterminable(target.risk_assessment);
+            const color          = undeterminable
+              ? UNDETERMINABLE_RISK_COLOR
+              : RISK_COLORS[risk_level] ?? RISK_COLORS.SAFE;
             const encounterLabel = translateEncounterType(encounter_type);
 
             return (
@@ -669,6 +683,7 @@ export function MergedLeftPanel() {
                     tcpa_sec={cpa_metrics.tcpa_sec}
                     dcpa_nm={cpa_metrics.dcpa_nm}
                     riskLevel={risk_level}
+                    undeterminable={undeterminable}
                     size={36}
                   />
                   <div className="min-w-0 flex-1">
@@ -690,7 +705,7 @@ export function MergedLeftPanel() {
                         className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold tracking-wide"
                         style={{ color, background: `color-mix(in oklch, ${color} 14%, transparent)` }}
                       >
-                        {RISK_LABELS[risk_level] ?? risk_level}
+                        {undeterminable ? UNDETERMINABLE_RISK_LABEL : RISK_LABELS[risk_level] ?? risk_level}
                       </span>
                     </div>
 

@@ -90,4 +90,55 @@ describe('TargetsPanel smoke', () => {
     expect(targetRows[0]).toContain('TGT-ALARM');
     expect(targetRows[1]).toContain('TGT-CAUTION');
   });
+
+  it('shows a grey data-insufficient tag instead of SAFE when risk is undeterminable', () => {
+    render(<TargetsPanel />);
+
+    act(() => {
+      riskSubscribers.onRiskUpdate?.({
+        ...riskUpdateFixture,
+        targets: riskUpdateFixture.targets.map((target) => (
+          target.id === 'TGT-CAUTION'
+            ? {
+              ...target,
+              risk_assessment: {
+                ...target.risk_assessment,
+                risk_level: 'SAFE',
+                risk_determinable: false,
+              },
+            }
+            : target
+        )),
+      });
+    });
+
+    expect(screen.getByText('数据不足')).toBeInTheDocument();
+    expect(screen.queryByText('安全')).toBeNull();
+  });
+
+  it('counts undeterminable targets as a grey segment in the risk distribution bar', () => {
+    render(<TargetsPanel />);
+
+    act(() => {
+      riskSubscribers.onRiskUpdate?.({
+        ...riskUpdateFixture,
+        targets: riskUpdateFixture.targets.map((target) => (
+          target.id === 'TGT-CAUTION'
+            ? {
+              ...target,
+              risk_assessment: {
+                ...target.risk_assessment,
+                risk_level: 'SAFE',
+                risk_determinable: false,
+              },
+            }
+            : target
+        )),
+      });
+    });
+
+    expect(screen.getByTestId('risk-distribution-UNDETERMINABLE')).toBeInTheDocument();
+    expect(screen.queryByTestId('risk-distribution-SAFE')).toBeNull();
+    expect(screen.getByTestId('risk-distribution-ALARM')).toBeInTheDocument();
+  });
 });

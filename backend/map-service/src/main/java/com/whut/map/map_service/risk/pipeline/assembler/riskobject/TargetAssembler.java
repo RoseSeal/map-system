@@ -88,6 +88,7 @@ public class TargetAssembler {
         // Ensure core scoring fields are always present for protocol stability
         riskAssessment.put("risk_score", assessment != null ? assessment.getRiskScore() : 0.0);
         riskAssessment.put("risk_confidence", assessment != null ? assessment.getRiskConfidence() : 1.0);
+        riskAssessment.put("risk_determinable", assessment == null || assessment.isRiskDeterminable());
 
         Map<String, Object> graphicCpaLine = riskVisualizationAssembler.buildGraphicCpaLine(
                 ownShip,

@@ -1,6 +1,7 @@
 package com.whut.map.map_service.llm.agent;
 
 import com.whut.map.map_service.risk.engine.collision.CpaTcpaResult;
+import com.whut.map.map_service.risk.engine.collision.CpaUnavailableReason;
 import com.whut.map.map_service.risk.engine.collision.PredictedCpaTcpaResult;
 import com.whut.map.map_service.risk.engine.encounter.EncounterClassificationResult;
 import com.whut.map.map_service.risk.engine.encounter.EncounterType;
@@ -57,7 +58,8 @@ class TargetStateSnapshotDeepCopierTest {
                 .build();
         CpaTcpaResult cpa = CpaTcpaResult.builder()
                 .targetMmsi("t1").cpaDistance(1.0).tcpaTime(300.0)
-                .isApproaching(true).cpaValid(true).build();
+                .isApproaching(true).cpaValid(true)
+                .unavailableReason(CpaUnavailableReason.NO_RELATIVE_MOTION).build();
         PredictedCpaTcpaResult predictedCpa = PredictedCpaTcpaResult.builder()
                 .targetMmsi("t1")
                 .cpaDistanceMeters(120.0)
@@ -74,7 +76,7 @@ class TargetStateSnapshotDeepCopierTest {
         TargetRiskAssessment risk = TargetRiskAssessment.builder()
                 .targetId("t1").riskLevel("WARNING")
                 .cpaDistanceMeters(1852.0).tcpaSeconds(300.0)
-                .approaching(true).riskScore(0.8).riskConfidence(0.9).build();
+                .approaching(true).riskScore(0.8).riskConfidence(0.9).riskDeterminable(false).build();
 
         TargetDerivedSnapshot original = new TargetDerivedSnapshot("t1", prediction, cpa, predictedCpa, encounter, risk);
         Map<String, TargetDerivedSnapshot> copy = copier.copyAll(Map.of("t1", original));
@@ -93,6 +95,8 @@ class TargetStateSnapshotDeepCopierTest {
         assertThat(copied.predictedCpaResult().getTargetCpaLongitude()).isEqualTo(120.1);
         assertThat(copied.encounterResult().getEncounterType()).isEqualTo(EncounterType.HEAD_ON);
         assertThat(copied.riskAssessment().getRiskScore()).isEqualTo(0.8);
+        assertThat(copied.cpaResult().getUnavailableReason()).isEqualTo(CpaUnavailableReason.NO_RELATIVE_MOTION);
+        assertThat(copied.riskAssessment().isRiskDeterminable()).isFalse();
     }
 
     @Test

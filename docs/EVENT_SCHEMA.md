@@ -184,6 +184,7 @@ data: {"event_id":"server-event-xxx", ...payload}
         "cpa_metrics": { "dcpa_nm": 0.42, "tcpa_sec": 180.0 },
         "risk_score": 0.85,
         "risk_confidence": 0.9,
+        "risk_determinable": true,
         "graphic_cpa_line": { "own_pos": [114.3, 30.5], "target_pos": [114.31, 30.51] },
         "ozt_sector": { "start_angle_deg": 35.0, "end_angle_deg": 55.0, "is_active": true },
         "encounter_type": "CROSSING"
@@ -201,6 +202,7 @@ data: {"event_id":"server-event-xxx", ...payload}
 - `target.predicted_trajectory` 为可选字段；存在时结构固定为 `{ prediction_type, horizon_seconds, points[] }`
 - `target.predicted_trajectory.prediction_type` 标识轨迹生成器：`"cv"`（默认 CV/CTR 外推，含 learned 禁用与降级回退）或 `"gru"`（learned 预测启用且本帧由 GRU sidecar 生成，此时 `horizon_seconds` 扩展至约 460s）；CTR 属 CV 引擎内部升级，不改变 `"cv"` 取值
 - `target.risk_assessment.encounter_type` 为可选字段；取值为 `HEAD_ON` / `OVERTAKING` / `CROSSING` / `UNDEFINED`
+- `target.risk_assessment.risk_determinable` 为布尔值，默认 `true`。为 `false` 表示本船或目标船航速、航向数据不可用，CPA/TCPA 无法计算，风险无法判断；此时 `risk_level` 仍为 `SAFE`（保持取值集合不变），消费方不得把它当作风险已解除。两船平行同速或均静止属于“没有会聚趋势”，`risk_level` 为 `SAFE` 且 `risk_determinable` 为 `true`。若目标已侵入本船船域，`risk_level` 由船域规则抬高，`risk_determinable` 仍为 `true`
 - `environment_state_version` 指向该风险快照引用的最新环境状态版本；前端不得用该字段重建环境内容
 - `governance.trust_factor` 表示本船状态置信度；本船置信度缺失或不可解析时取 `0.0`
 

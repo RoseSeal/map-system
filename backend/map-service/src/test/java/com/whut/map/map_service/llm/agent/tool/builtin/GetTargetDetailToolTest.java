@@ -194,4 +194,41 @@ class GetTargetDetailToolTest {
         assertThat(before.payload().at("/derived/prediction/trajectory")).hasSize(1);
         assertThat(after.payload().at("/derived/prediction/trajectory")).hasSize(2);
     }
+
+    @Test
+    void undeterminableTargetHasNullMotionFieldsInTargetCpaAndRiskNodes() {
+        String id = "413999002";
+        LlmRiskTargetContext light = lightTarget(id);
+        light.setRiskLevel(RiskLevel.SAFE);
+        light.setRiskDeterminable(false);
+        LlmRiskContext ctx = LlmRiskContext.builder()
+                .ownShip(LlmRiskOwnShipContext.builder().id("own").longitude(0).latitude(0).sog(8.0).cog(90.0).build())
+                .targets(List.of(light))
+                .build();
+        TargetDerivedSnapshot base = derivedSnapshot(id);
+        CpaTcpaResult cpa = CpaTcpaResult.builder()
+                .targetMmsi(id).cpaDistance(0.0).tcpaTime(0.0).isApproaching(false).cpaValid(false)
+                .unavailableReason(com.whut.map.map_service.risk.engine.collision.CpaUnavailableReason.MOTION_DATA_UNAVAILABLE)
+                .build();
+        TargetRiskAssessment risk = TargetRiskAssessment.builder()
+                .targetId(id).riskLevel("SAFE").riskScore(0.0).riskDeterminable(false).approaching(false).build();
+        TargetDerivedSnapshot derived = new TargetDerivedSnapshot(id, base.predictionResult(), cpa,
+                base.predictedCpaResult(), base.encounterResult(), risk);
+        AgentSnapshot snapshot = new AgentSnapshot(12345L, ctx, Map.of(id, derived));
+
+        ObjectNode p = tool.execute(callWithTargetId(id), snapshot).payload();
+
+        assertThat(p.get("status").asText()).isEqualTo("OK");
+        assertThat(p.at("/target/risk_determinable").asBoolean()).isFalse();
+        assertThat(p.at("/target/risk_level").isNull()).isTrue();
+        assertThat(p.at("/target/approaching").isNull()).isTrue();
+        assertThat(p.at("/target/dcpa_nm").isNull()).isTrue();
+        assertThat(p.at("/target/tcpa_sec").isNull()).isTrue();
+        assertThat(p.at("/derived/cpa/cpa_distance_nm").isNull()).isTrue();
+        assertThat(p.at("/derived/cpa/tcpa_sec").isNull()).isTrue();
+        assertThat(p.at("/derived/cpa/approaching").isNull()).isTrue();
+        assertThat(p.at("/derived/cpa/cpa_unavailable_reason").asText()).isEqualTo("MOTION_DATA_UNAVAILABLE");
+        assertThat(p.at("/derived/risk_assessment/risk_level").isNull()).isTrue();
+        assertThat(p.at("/derived/risk_assessment/risk_determinable").asBoolean()).isFalse();
+    }
 }

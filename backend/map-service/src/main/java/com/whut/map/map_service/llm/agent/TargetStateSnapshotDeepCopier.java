@@ -61,6 +61,7 @@ public class TargetStateSnapshotDeepCopier {
                 .tcpaTime(source.getTcpaTime())
                 .isApproaching(source.isApproaching())
                 .cpaValid(source.isCpaValid())
+                .unavailableReason(source.getUnavailableReason())
                 .build();
     }
 
@@ -104,6 +105,7 @@ public class TargetStateSnapshotDeepCopier {
                 .riskConfidence(source.getRiskConfidence())
                 .encounterType(source.getEncounterType())
                 .domainPenetration(source.getDomainPenetration())
+                .riskDeterminable(source.isRiskDeterminable())
                 .build();
     }
 }
